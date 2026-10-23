@@ -29,8 +29,12 @@ async def settings_page(request: Request):
     request.headers.__dict__["_list"].append(
         (b"authorization", f"Bearer {access_token}".encode())
     )
+    return templates.TemplateResponse(
+        request=request,
+        name="settings_manager.html",
+        context={}
+    )
 
-    return templates.TemplateResponse("settings_manager.html", {"request": request})
 
 
 @settings_router.get("/settings", response_class=HTMLResponse)

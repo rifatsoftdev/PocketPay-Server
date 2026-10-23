@@ -39,7 +39,10 @@ from app.router.wallet_router import wallet_router
 
 from app.services.setup.setup_services import SetupServices
 
+from app.core.logger_config import logger
 
+
+logger.info("Main module processing started")
 
 # create FastAPI
 app = FastAPI(
@@ -84,7 +87,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 TMP_DIR = Path("uploads/tmp")
 
-# 
+# rate limet 100 request per minutes
 limiter = Limiter(
     key_func=get_remote_address,
     default_limits=["100/minute"],

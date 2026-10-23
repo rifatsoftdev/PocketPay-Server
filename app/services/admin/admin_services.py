@@ -20,6 +20,8 @@ from app.services.auth.user_verification import UserVerificationService
 from admin.schema.admin_schema import *
 from app.services.auth.token_service import TokenGenerators
 
+from app.core.logger_config import logger
+
 
 
 class AdminManagementServices(UserVerificationService, TokenGenerators):
@@ -39,12 +41,13 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         )
         TokenGenerators.__init__(self, db)
     
+    
     def admin_login(
         self,
         payload: AdminLoginRequest
     ) -> GlobalResponse:
         try:
-            email = payload.email
+            email = str(payload.email).strip().lower()
             password = payload.password
             device_id = payload.device_id
             device_uuid = payload.device_uuid
@@ -54,7 +57,7 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
 
             # Find admin
             admin = self.db.query(AdminTable).filter(
-                AdminTable.email == email
+                func.lower(AdminTable.email) == email
             ).first()
 
             if not admin:

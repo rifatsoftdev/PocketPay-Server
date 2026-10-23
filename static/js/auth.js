@@ -33,13 +33,14 @@ class AuthService {
             showLoading();
             const deviceId = this.getDeviceId();
             const deviceUuid = this.getDeviceUuid();
+            const normalizedEmail = email.trim().toLowerCase();
 
             const response = await fetch(`/admin/login`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
                 body: JSON.stringify({
-                    email,
+                    email: normalizedEmail,
                     password,
                     device_id: deviceId,
                     device_uuid: deviceUuid

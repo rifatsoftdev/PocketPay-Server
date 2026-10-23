@@ -22,8 +22,12 @@ TMP_DIR = Path("uploads/tmp")
 # ==============================================================================
 
 @template_router.get("/terms-and-conditions")
-async def terms_and_conditions():
-    return templates.TemplateResponse("terms_and_conditions.html", {"request": {}})
+async def terms_and_conditions(request: Request):
+    return templates.TemplateResponse(
+            request=request,
+            name="terms_and_conditions.html",
+            context={}
+        )
 
 
 
@@ -39,8 +43,12 @@ async def admin_dashboard():
 # ==============================================================================
 
 @template_router.get("/admin/login")
-async def admin_login():
-    return templates.TemplateResponse("login.html", {"request": {}})
+async def admin_login(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_login.html",
+        context={}
+    )
 
 
 
@@ -59,7 +67,12 @@ async def admin_dashboard(request: Request):
     )
 
     # Render dashboard template
-    return templates.TemplateResponse("dashboard.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html",
+        context={}
+    )
+    
 
 
 
@@ -81,7 +94,11 @@ async def admin_users(request: Request):
     )
 
     # Render users template
-    return templates.TemplateResponse("users.html", {"request": request})
+    return templates.TemplateResponse(
+            request=request,
+            name="users.html",
+            context={}
+        )
 
 
 
@@ -103,7 +120,11 @@ async def admin_transactions(request: Request):
     )
 
     # Render transactions template
-    return templates.TemplateResponse("transactions.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="transactions.html",
+        context={}
+    )
 
 
 
@@ -125,7 +146,11 @@ async def admin_wallets(request: Request):
     )
 
     # Render wallets template
-    return templates.TemplateResponse("wallets.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="wallets.html",
+        context={}
+    )
 
 
 
@@ -142,7 +167,11 @@ async def admin_donation_create(request: Request):
         return RedirectResponse("/admin/login")
 
     # Render donation create template
-    return templates.TemplateResponse("donation_manager.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="donation_manager.html",
+        context={}
+    )
 
 
 
@@ -163,7 +192,11 @@ async def admin_countries(request: Request):
         (b"authorization", f"Bearer {access_token}".encode())
     )
 
-    return templates.TemplateResponse("country_manage.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="country_manage.html",
+        context={}
+    )
 
 
 
@@ -185,7 +218,11 @@ async def admin_bill_providers(request: Request):
     )
 
     # Render bill providers template
-    return templates.TemplateResponse("bill_provider.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="bill_provider.html",
+        context={}
+    )
 
 
 
@@ -207,7 +244,11 @@ async def admin_mobile_operators(request: Request):
     )
 
     # Render mobile operators template
-    return templates.TemplateResponse("mobile_operators.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="mobile_operators.html",
+        context={}
+    )
 
 
 
@@ -228,7 +269,11 @@ async def admin_offers(request: Request):
         (b"authorization", f"Bearer {access_token}".encode())
     )
 
-    return templates.TemplateResponse("offer_manage.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="offer_manage.html",
+        context={}
+    )
 
 
 
@@ -246,7 +291,11 @@ async def admin_kyc_requests(request: Request):
         (b"authorization", f"Bearer {access_token}".encode())
     )
 
-    return templates.TemplateResponse("kyc_requests.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="kyc_requests.html",
+        context={}
+    )
 
 
 
@@ -264,7 +313,11 @@ async def admin_delete_account_requests(request: Request):
         (b"authorization", f"Bearer {access_token}".encode())
     )
 
-    return templates.TemplateResponse("delete_account_requests.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="delete_account_requests.html",
+        context={}
+    )
 
 
 
@@ -281,7 +334,11 @@ async def admin_profile(request: Request):
         return RedirectResponse("/admin/login")
 
     # Render profile template
-    return templates.TemplateResponse("profile.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="profile.html",
+        context={}
+    )
 
 
 
@@ -298,7 +355,11 @@ async def admin_create(request: Request):
         return RedirectResponse("/admin/login")
 
     # Render create admin template
-    return templates.TemplateResponse("admin_create.html", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_create.html",
+        context={}
+    )
 
 
 
