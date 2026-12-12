@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from app.constants import String, AnsiColor, ENV
 from app.enums import NotificationType
 from app.schema import ForgetPasswordRequest, GlobalResponse, ResetPasswordRequest, ChangePasswordRequest
-from app.model import UserTable, ResetPasswordTable, NotificationTable
+from app.models import ResetPasswordTable, NotificationTable
 
 from app.services.auth.token_service import TokenGenerators
 from app.utils import Hashing

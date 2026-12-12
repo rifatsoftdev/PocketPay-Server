@@ -4,11 +4,12 @@ from datetime import timedelta
 
 from app.constants import ENV, AnsiColor, String
 from app.enums import OTPMethod, OTPPurpose, TwoFactorType
-from app.model import OTPTable, SessionTable, TwoFactorTable, UserTable
+from app.models import SessionTable, BackupTwoFactorTable, AccountTable
 from app.schema import OTPRequest, GlobalResponse, VerifyOTPRequest
 from app.utils import Generators, Hashing, Helpers, TwoFactorAuth
 from app.services.auth.token_service import TokenGenerators
-
+from app.services.redis_manager import redis_manager
+import uuid
 
 class OTPService(TokenGenerators):
     def __init__(
@@ -41,28 +42,28 @@ class OTPService(TokenGenerators):
 
         return token_payload
 
-    def _get_otp_user(self, user_id: str) -> UserTable:
-        user = self.db.query(UserTable).filter(UserTable.user_id == user_id).first()
+    def _get_otp_user(self, user_id: str) -> AccountTable:
+        user = self.db.query(AccountTable).filter(AccountTable.account_id == user_id).first()
         if not user:
             raise HTTPException(status_code=404, detail=String.USER_NOT_FOUND)
         return user
 
-    def _get_otp_delivery_address(self, user: UserTable, method: str) -> str:
+    def _get_otp_delivery_address(self, user: AccountTable, method: str) -> str:
         if method == OTPMethod.EMAIL.value:
-            tfa_method = self.db.query(TwoFactorTable).filter(
-                TwoFactorTable.user_id == user.user_id,
-                TwoFactorTable.method_type == TwoFactorType.EMAIL,
-                TwoFactorTable.is_enabled == True
+            tfa_method = self.db.query(BackupTwoFactorTable).filter(
+                BackupTwoFactorTable.user_id == user.user_id,
+                BackupTwoFactorTable.method_type == TwoFactorType.EMAIL,
+                BackupTwoFactorTable.is_enabled == True
             ).first()
             if not tfa_method:
                 raise HTTPException(status_code=400, detail="Email two-factor method is not enabled")
             return tfa_method.delivery_address or user.email_address
 
         if method == OTPMethod.SMS.value:
-            tfa_method = self.db.query(TwoFactorTable).filter(
-                TwoFactorTable.user_id == user.user_id,
-                TwoFactorTable.method_type == TwoFactorType.SMS,
-                TwoFactorTable.is_enabled == True
+            tfa_method = self.db.query(BackupTwoFactorTable).filter(
+                BackupTwoFactorTable.user_id == user.user_id,
+                BackupTwoFactorTable.method_type == TwoFactorType.SMS,
+                BackupTwoFactorTable.is_enabled == True
             ).first()
             if not tfa_method:
                 raise HTTPException(status_code=400, detail="SMS two-factor method is not enabled")
@@ -71,11 +72,11 @@ class OTPService(TokenGenerators):
 
         raise HTTPException(status_code=400, detail="OTP can only be sent by email or sms")
 
-    def _verify_totp(self, user: UserTable, otp: str) -> None:
-        tfa_method = self.db.query(TwoFactorTable).filter(
-            TwoFactorTable.user_id == user.user_id,
-            TwoFactorTable.method_type == TwoFactorType.TOTP,
-            TwoFactorTable.is_enabled == True
+    def _verify_totp(self, user: AccountTable, otp: str) -> None:
+        tfa_method = self.db.query(BackupTwoFactorTable).filter(
+            BackupTwoFactorTable.user_id == user.user_id,
+            BackupTwoFactorTable.method_type == TwoFactorType.TOTP,
+            BackupTwoFactorTable.is_enabled == True
         ).first()
 
         if not tfa_method or not tfa_method.secret_key:
@@ -122,8 +123,8 @@ class OTPService(TokenGenerators):
                 raise HTTPException(status_code=400, detail="OTP delivery address not found")
 
             # check otp record
-            otp_record = self.db.query(OTPTable).filter(
-                OTPTable.otp_token == otp_token
+            otp_record = self.db.query(BackupTwoFactorTable).filter(
+                BackupTwoFactorTable.otp_token == otp_token
             ).first()
 
             # delete old otp if exist
@@ -136,7 +137,7 @@ class OTPService(TokenGenerators):
             otp_hash = Hashing.create_hash(make_otp)
 
             # insert otp data
-            otp_record = OTPTable(
+            otp_record = BackupTwoFactorTable(
                 user_id=user.user_id,
                 otp_token=otp_token,
                 device_id=device_id,
@@ -153,7 +154,7 @@ class OTPService(TokenGenerators):
             # send OTP on user
             status = False
             if method == OTPMethod.EMAIL.value:
-                self.background_tasks.add_task(send_otp_email, delever_to, make_otp)
+                self.background_tasks.add_task("send_otp_email", delever_to, make_otp)
                 status = True
             elif method == OTPMethod.SMS.value:
                 status = True
@@ -190,7 +191,7 @@ class OTPService(TokenGenerators):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail="Internal server error")
 
-    def verify_otp(
+    async def verify_otp(
         self,
         payload: VerifyOTPRequest
     ) -> GlobalResponse:
@@ -208,11 +209,73 @@ class OTPService(TokenGenerators):
             self._validate_otp_request(token_payload, method, purpose, device_id, device_uuid)
             user = self._get_otp_user(token_payload.get("user_id"))
 
+            if purpose == OTPPurpose.LOGIN.value:
+                if method != OTPMethod.EMAIL.value:
+                    raise HTTPException(status_code=400, detail="Login OTP must be verified by email")
+
+                otp_key = f"login_otp:{token_payload.get('nonce')}"
+                otp_hash = await redis_manager.get(otp_key)
+                if not otp_hash:
+                    raise HTTPException(status_code=401, detail=String.TIME_LIMET_EXPAIRE)
+                if not Hashing.verify_otp(otp, otp_hash):
+                    raise HTTPException(status_code=401, detail=String.INVALID_OTP)
+
+                session_id = str(uuid.uuid4())
+                token_data = {
+                    "user_id": user.account_id,
+                    "account_id": user.account_id,
+                    "session_id": session_id,
+                    "email_address": user.email_address,
+                    "device_uuid": device_uuid,
+                }
+                access_token = self._create_token(
+                    data=token_data,
+                    token_type="access",
+                    expire_min=ENV.ACCESS_EXPIRE
+                )
+                refresh_token = self._create_token(
+                    data=token_data,
+                    token_type="refresh",
+                    expire_day=ENV.REFRESH_EXPIRE
+                )
+
+                session = SessionTable(
+                    session_id=session_id,
+                    account_id=user.account_id,
+                    fcm_token=None,
+                    device_uuid=device_uuid,
+                    device_name=token_payload.get("device_name"),
+                    device_type=token_payload.get("device_type"),
+                    platform=token_payload.get("platform"),
+                    last_ip_address=ip,
+                    is_login=True,
+                    otp_verified=True,
+                    login_at=Helpers.utc6dhaka(),
+                    last_seen_at=Helpers.utc6dhaka(),
+                )
+                self.db.add(session)
+                self.db.commit()
+                await redis_manager.delete(otp_key)
+
+                return GlobalResponse(
+                    success=True,
+                    message="OTP verified successfully",
+                    data={
+                        "user_id": user.account_id,
+                        "access_token": access_token,
+                        "refresh_token": refresh_token,
+                        "token_type": "bearer",
+                        "expires_in": ENV.ACCESS_EXPIRE,
+                        "email_address": user.email_address,
+                        "phone_number": f"{user.country_code or ''}{user.phone_number or ''}",
+                    }
+                )
+
             if method == OTPMethod.TOTP.value:
                 self._verify_totp(user, otp)
             else:
-                otp_record = self.db.query(OTPTable).filter(
-                    OTPTable.otp_token == otp_token
+                otp_record = self.db.query(BackupTwoFactorTable).filter(
+                    BackupTwoFactorTable.otp_token == otp_token
                 ).first()
 
                 if not otp_record:

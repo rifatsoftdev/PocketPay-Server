@@ -9,7 +9,7 @@ from app.constants import AnsiColor, String, ENV
 from app.enums import KYCStatus
 from app.router.qr_router import ALLOWED_TYPES, MAX_SIZE
 from app.schema import GlobalResponse, KYCRequest
-from app.model import SessionTable, UserTable, SettingsTable, KYCTable, TwoFactorTable
+from app.models import SessionTable, AccountTable, SettingsTable, KYCTable, BackupTwoFactorTable
 from app.utils import Helpers
 
 from app.services.auth.user_verification import UserVerificationService
@@ -61,8 +61,8 @@ class UserServices:
                 access_token=access_token
             )
 
-            user = self.db.query(UserTable).filter(
-                UserTable.user_id == user_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.user_id == user_id
             ).first()
 
             settings: SettingsTable = user.settings
@@ -70,9 +70,9 @@ class UserServices:
 
             # get session detals
             session = self.db.query(SessionTable).filter(SessionTable.user_id == user.user_id).first()
-            enabled_tfa_methods = self.db.query(TwoFactorTable).filter(
-                TwoFactorTable.user_id == user.user_id,
-                TwoFactorTable.is_enabled == True
+            enabled_tfa_methods = self.db.query(BackupTwoFactorTable).filter(
+                BackupTwoFactorTable.user_id == user.user_id,
+                BackupTwoFactorTable.is_enabled == True
             ).all()
             two_factor_methods = [
                 method.method_type.value if hasattr(method.method_type, "value") else str(method.method_type).lower()
@@ -145,8 +145,8 @@ class UserServices:
                 access_token=access_token
             )
 
-            user = self.db.query(UserTable).filter(
-                UserTable.user_id == user_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.user_id == user_id
             ).first()
 
             return GlobalResponse(
@@ -308,8 +308,8 @@ class UserServices:
                 access_token=access_token
             )
 
-            user = self.db.query(UserTable).filter(
-                UserTable.user_id == user_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.user_id == user_id
             ).first()
 
             if not user:

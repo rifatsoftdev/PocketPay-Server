@@ -1,5 +1,6 @@
 import uuid
 import random
+import secrets
 import string
 from datetime import datetime
 
@@ -40,6 +41,11 @@ class Generators:
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
         random_suffix = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
         return f"TXN{timestamp}{random_suffix}"
+
+    @staticmethod
+    def generate_account_number() -> str:
+        """Generate a 12-digit account number."""
+        return str(secrets.randbelow(900_000_000_000) + 100_000_000_000)
 
 
     # OTP generator

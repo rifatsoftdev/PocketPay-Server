@@ -3,21 +3,46 @@ from typing import Optional
 from datetime import datetime
 
 
+# class DeviceInfo(BaseModel):
+#     device_uuid: str
+#     device_name: str
+#     device_type: str
+#     platform: str
+
+
+# Schemas for Registration
+class RegisterRequest(BaseModel):
+    # User Information
+    full_name: str
+    email_address: EmailStr
+    phone_number: str
+    country_code: str
+    user_password: str
+
+    referral_account: Optional[str] = None
+
+    # Device Information
+    device_uuid: str
+    device_name: str
+    device_type: str
+    platform: str
+
+
+class PhoneEmailVeryfication(BaseModel):
+    registration_id: str
+    phone_otp: str
+    email_otp: str
+
+
 # Schemas for Google Login
 class GoogleLoginRequest(BaseModel):
     token_id: str
-    device_id: str
-    device_uuid: str
 
-class FinalSetupRequest(BaseModel):
-    token_id: str
-    device_id: str
+    # Device Information
     device_uuid: str
-    
-    phone_number: Optional[str] = None
-    country_code: Optional[str] = None
-    user_gender: Optional[str] = None
-    date_of_birth: Optional[datetime] = None
+    device_name: str
+    device_type: str
+    platform: str
     
 
 # Schemas for Login Request
@@ -26,53 +51,74 @@ class LoginRequest(BaseModel):
     phone_number: Optional[str] = None
     country_code: Optional[str] = None
     user_password: str
-    device_id: str
+
+    # Device Information
     device_uuid: str
+    device_name: str
+    device_type: str
+    platform: str
+
+
+class LoginVerificationRequest(BaseModel):
+    otp_token: str
+    email_address: str
+    otp: str
+
+    # Device Information
+    # device_uuid: str
+    # device_name: str
+    # device_type: str
+    # platform: str
 
 
 # Schemas for Logout Request
 class LogoutRequest(BaseModel):
-    user_id: str
-    access_token: str
-    device_id: str
+    # user_id: str
+    # access_token: str
+    # device_id: str
+    # device_uuid: str
+
+    # Device Information
     device_uuid: str
-
-
-# Schemas for Registration
-class RegisterRequest(BaseModel):
-    full_name: str
-    email_address: EmailStr
-    phone_number: str
-    country_code: str
-    user_password: str
-    referral_account: Optional[str] = None
-    device_id: str
-    device_uuid: str
-
+    device_name: str
+    device_type: str
+    platform: str
 
 
 # Schema for get new access token
 class AccessTokenRequest(BaseModel):
     refresh_token: str
-    user_id: str
-    device_id: str
+
+    # Device Information
     device_uuid: str
+    device_name: str
+    device_type: str
+    platform: str
     
 
 # Schema for FCM token recive
 class FCMTokenRequest(BaseModel):
-    user_id: str
     access_token: str
-    device_id: str
-    device_uuid: str
     fcm_token: str
+
+    # Device Information
+    device_uuid: str
+    device_name: str
+    device_type: str
+    platform: str
 
 
 # Schema for forget password
 class ForgetPasswordRequest(BaseModel):
-    email_address: EmailStr
-    device_id: str
+    email_address: Optional[EmailStr] = None
+    country_code: Optional[str] = None
+    phone_number: Optional[str] = None
+
+    # Device Information
     device_uuid: str
+    device_name: str
+    device_type: str
+    platform: str
 
 
 # Schema for reset password

@@ -1,23 +1,42 @@
 from fastapi import HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
-from decimal import Decimal
 from google.oauth2 import id_token
 from google.auth.transport import requests
+import uuid
 
 from app.constants import AnsiColor, ENV, String
 from app.utils import Generators, Hashing, Validator, Helpers
-from app.enums import Gender, KYCStatus, NotificationType
-from app.model import UserTable, SettingsTable, SessionTable, WalletTable, NotificationTable, CountryTable
-from app.schema import RegisterRequest, GlobalResponse, FinalSetupRequest
+from app.models import AccountTable, SettingsTable, SessionTable, WalletTable, NotificationTable, CountryTable
+from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVeryfication
 
-from app.services.auth.user_repository import UserRepository
 from app.services.wallet.wallet_service import WalletService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.auth.user_repository import UserRepository
+from app.services.redis_manager import redis_manager
 
 
+def send_registration_otp_email(email_address: str, otp: str) -> bool:
+    from app.dependencies.email_serivce import EmailSent
 
-class RegistrationService(UserRepository, WalletService):
+    body = f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; color: #333;">
+        <h2>Your PocketPay verification code</h2>
+        <p>Your OTP code is:</p>
+        <p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{otp}</p>
+        <p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>
+      </body>
+    </html>
+    """
+    return EmailSent().send_email(
+        to_email=email_address,
+        subject="Your PocketPay OTP code",
+        body=body
+    )
+
+
+class RegistrationService(WalletService, UserRepository):
     def __init__(
         self,
         db: Session,
@@ -30,379 +49,109 @@ class RegistrationService(UserRepository, WalletService):
         self.request = request
         self.authorization = authorization
     
-    def __create_new_user(
-        self,
-        full_name: str,
-        email_address: str,
-        phone_number: str,
-        country_code: str,
-        country_iso: str,
-        user_password: str,
-        profile_image_url: str,
-        device_id: str,
-        device_uuid: str,
-        ip: str,
-        referral_account: str
-    ) -> UserTable | None:
-        
-        if (not Validator.valid_email(email_address)):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=String.INVALID_EMAIL_ADDRESS
-            )
-        
-        if (phone_number and not Validator.validate_phone(country_code+phone_number, country_iso)):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=String.INVALID_PHONE_NUMBER
-            )
-
-        user_id = Generators.generate_id("user")
-
-        new_user = UserTable(
-            user_id=user_id,
-            full_name=full_name,
-            email_address=email_address,
-            phone_number=phone_number,
-            country_code=country_code,
-            password_hash=Hashing.create_hash(user_password) if user_password else None,
-            profile_image_url=profile_image_url,
-            referral_account=referral_account
-        )
-        self.db.add(new_user)
-        self.db.flush()
-        
-
-        # Create wallet for new user
-        wallet = WalletTable(
-            user_id=user_id,
-            balance=0,
-            # currency=country_code_to_currency(newUserCountryCode),
-            last_updated=datetime.now(timezone.utc)
-        )
-        self.db.add(wallet)
-        self.db.flush()
-        
-
-        # create settings
-        settings = SettingsTable(
-            user_id=user_id,
-            allow_notifications=True,
-            dark_mode=False,
-            language="en",
-            account_locked=False
-        )
-        self.db.add(settings)
-        self.db.flush()
     
-        # create session
-        session = SessionTable(
-            user_id=user_id,
-            fcm_token=None,
-            access_token_hash=None,
-            refresh_token_hash=None,
-            device_uuid=device_uuid,
-            device_id=device_id,
-            last_ip_address=ip
-        )
-        self.db.add(session)
-        self.db.flush()
-
-        return new_user
-
-    def new_user(
-        self,
-        full_name: str,
-        email_address: str,
-        device_id: str,
-        device_uuid: str,
-        ip: str,
-        country_iso: str,
-        phone_number: str = None,
-        country_code: str = None,
-        user_password: str = None,
-        profile_image_url: str = None,
-        referral_account: str = None
-    )-> UserTable | None:
-        """Create a new user."""
-        try:
-            if self.check_user_already_exists(
-                email=email_address,
-                phone=phone_number,
-                country_code=country_code
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=String.USER_ALRADY_EXISTS
-                )
-
-            created_user = self.__create_new_user(
-                full_name=full_name,
-                email_address=email_address,
-                phone_number=phone_number,
-                country_code=country_code,
-                country_iso=country_iso,
-                user_password=user_password,
-                profile_image_url=profile_image_url,
-                device_id=device_id,
-                device_uuid=device_uuid,
-                ip=ip,
-                referral_account=referral_account
-            )
-            
-            # user Notification
-            new_notification = NotificationTable(
-                target_id=created_user.user_id,
-                type=NotificationType.ALERT,
-                title="Welcome to PocketPay! 🔐",
-                body=f"Your account has been successfully set up. Your security is our priority—let’s get started."
-            )
-            self.db.add(new_notification)
-            self.db.flush()
-
-            # sent welcome email
-            # self.background_tasks.add_task(send_welcome_email, email_address)
-
-            # real time notification
-            notificationServices = NotificationServices(
-                db=self.db,
-                background_tasks=self.background_tasks
-            )
-
-            notificationServices.send_notification(
-                NotificationData(
-                    user_id=created_user.user_id,
-                    template="auth.welcome",
-                    context={
-                        "name": created_user.full_name,
-                    },
-                    noty_type=NotificationType.ALERT,
-                    push=True,
-                    sms=False,
-                    email=False
-                )
-            )
-
-            # return new user
-            return created_user
-
-        
-        except HTTPException:
-            raise
-
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-    
-    def register(
+    async def register(
         self,
         payload: RegisterRequest
     ) -> GlobalResponse:
         """Register a user and apply referral/welcome rewards."""
         try:
             # Helpers.print_payload(payload)
-            ip: str = self.request.client.host
-
-            country = self.db.query(CountryTable).filter(
+            # ip: str = self.request.client.host
+            
+            country: CountryTable = self.db.query(CountryTable).filter(
                 CountryTable.country_code == payload.country_code
             ).first()
-
-            created_user = self.new_user(
-                full_name=payload.full_name,
-                email_address=payload.email_address,
-                phone_number=payload.phone_number,
-                country_code=payload.country_code,
-                country_iso=country.country_iso,
-                user_password=payload.user_password,
-                profile_image_url=String.DEMO_PROFILE_IMAGE_URL,
-                device_id=payload.device_id,
-                device_uuid=payload.device_uuid,
-                ip=ip,
-                referral_account=payload.referral_account
-            )
-
-            referral_user = None
-
-            if payload.referral_account:
-                referral_user = self.db.query(UserTable).filter(
-                    UserTable.email_address == payload.referral_account
-                ).first()
-                
-                if (not referral_user):
-                    raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail="Referral account not found. Please check the email address and try again."
-                    )
-                
-                if (referral_user.user_id != String.SYSTEM_USER_ID):
-                    self.send_reward(
-                        user_id=referral_user.user_id,
-                        title="Referral Reward",
-                        body=f"Your referral {payload.email_address} was successfuly registered. You have rechived a reward of {ENV.USER_REFERRAL_REWARD} BD.",
-                        amount=ENV.USER_REFERRAL_REWARD
-                    )
-
-            reward_amount: Decimal = (
-                ENV.NEW_USER_REWARD_WITH_REFERRAL
-                if referral_user
-                else ENV.NEW_USER_REWARD_WITH_NO_REFERRAL
-            )
             
-            self.send_reward(
-                user_id=created_user.user_id,
-                title="Welcome Reward",
-                body=f"Welcome to PocketPay! You have rechived a reward of {reward_amount} BD.",
-                amount=reward_amount
-            )
-
-            self.db.commit()
-            self.db.refresh(created_user)
-
-            return GlobalResponse(
-                success=True,
-                message="Registration successful. Please verify with the OTP sent to your phone.",
-                data={"sent_otp": False}
-            )
-
-        except HTTPException:
-            self.db.rollback()
-            raise
-
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-
-    def final_setup(self, payload: FinalSetupRequest):
-        """Only required on google signin or singup"""
-        try:
-            idinfo = id_token.verify_oauth2_token(
-                payload.token_id,
-                requests.Request(),
-                audience=ENV.GOOGLE_CLIENT_ID
-            )
-
-            google_id = idinfo.get("sub")
-            email_address = idinfo.get("email")
-            email_verified = idinfo.get("email_verified")
-
-            if not google_id or not email_address or not email_verified:
+            # Check Valid Phone Number
+            if (payload.phone_number and not Validator.validate_phone(payload.country_code+payload.phone_number, country.country_iso)):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=String.EMAIL_OR_PHONE_REQUIRED
+                    detail=String.INVALID_PHONE_NUMBER
                 )
 
-            user = self.db.query(UserTable).filter(
-                UserTable.email_address == email_address
-            ).first()
+            # cleck Alrady exist
+            user: AccountTable = self.check_user_already_exists(
+                email=payload.email_address,
+                phone=payload.phone_number,
+                country_code=payload.country_code
+            )
 
-            if not user:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.USER_NOT_FOUND
-                )
-
-            if user.link_google and user.link_google != google_id:
+            if user:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=String.USER_ALRADY_EXISTS
+                    detail="User already exists."
                 )
 
-            country = None
-            if payload.country_code:
-                country = self.db.query(CountryTable).filter(
-                    CountryTable.country_code == payload.country_code
-                ).first()
+            # save data on redis for phone and email veryfication
+            registration_id = str(uuid.uuid4())
+            redis_key = f"registration:{registration_id}"
 
-                if not country:
-                    raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail="Country not found"
-                    )
-                
-                user.country_code = payload.country_code
+            registration_data = {
+                "full_name": payload.full_name,
+                "email_address": str(payload.email_address),
+                "phone_number": payload.phone_number,
+                "country_code": payload.country_code,
+                "password_hash": Hashing.create_hash(payload.user_password),
+                "referral_account": payload.referral_account or None,
 
-            if payload.phone_number:
-                if not payload.country_code or not country:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Country code is required with phone number"
-                    )
+                "device_uuid": payload.device_uuid,
+                "device_name": payload.device_name,
+                "device_type": payload.device_type,
+                "platform": payload.platform,
 
-                if not Validator.validate_phone(
-                    payload.country_code + payload.phone_number,
-                    country.country_iso
-                ):
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=String.INVALID_PHONE_NUMBER
-                    )
+                "email_verified": "false",
+                "phone_verified": "false"
+            }
 
-                existing_phone_user = self.db.query(UserTable).filter(
-                    UserTable.phone_number == payload.phone_number,
-                    UserTable.country_code == payload.country_code,
-                    UserTable.user_id != user.user_id
-                ).first()
+            await redis_manager.set(
+                key=redis_key,
+                value=registration_data,
+                expire=300
+            )
 
-                if existing_phone_user:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=String.USER_ALRADY_EXISTS
-                    )
 
-                user.phone_number = payload.phone_number
-                user.country_code = payload.country_code
+            # Generate and store separate OTPs for email and phone verification.
+            make_phone_otp = Generators.generate_otp()
+            await redis_manager.set(
+                key=f"registration:{registration_id}:phone",
+                value=make_phone_otp,
+                expire=300
+            )
+            
+            make_email_otp = Generators.generate_otp()
+            await redis_manager.set(
+                key=f"registration:{registration_id}:email",
+                value=make_email_otp,
+                expire=300
+            )
 
-            if payload.user_gender:
-                try:
-                    user.user_gender = Gender(payload.user_gender)
-                except ValueError:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Invalid gender"
-                    )
+            # Send the email OTP in the background.
+            self.background_tasks.add_task(
+                send_registration_otp_email,
+                str(payload.email_address),
+                make_email_otp
+            )
 
-            if payload.date_of_birth:
-                user.date_of_birth = payload.date_of_birth
-
-            user.email_verified = True
-            user.link_google = google_id
-            user.updated_at = Helpers.utc6dhaka()
-
-            settings = self.db.query(SettingsTable).filter(
-                SettingsTable.user_id == user.user_id
-            ).first()
-
-            if settings and country:
-                settings.country = country.country_iso
-
-            session = self.db.query(SessionTable).filter(
-                SessionTable.user_id == user.user_id,
-                SessionTable.device_id == payload.device_id,
-                SessionTable.device_uuid == payload.device_uuid
-            ).first()
-
-            if session:
-                session.last_ip_address = self.request.client.host
-                session.is_login = True
-                session.otp_verified = True
-                session.login_at = Helpers.utc6dhaka()
-
-            self.db.commit()
-            self.db.refresh(user)
+            # TODO: Add an SMS provider and send `make_phone_otp` to
+            # `payload.country_code + payload.phone_number`.
 
             return GlobalResponse(
                 success=True,
-                message="Final setup completed successfully",
+                message="Registration started. Verify using the email OTP and the phone OTP once SMS delivery is configured.",
                 data={
-                    "user_id": user.user_id,
-                    "email_address": user.email_address,
-                    "phone_number": user.phone_number,
-                    "country_code": user.country_code,
-                    "user_gender": user.user_gender.value if user.user_gender else None,
-                    "date_of_birth": user.date_of_birth,
-                    "email_verified": user.email_verified
+                    "registration_id": registration_id,
+                    "email": payload.email_address,
+                    "phone": payload.country_code+payload.phone_number
+                },
+                next_step={
+                    "api": "auth/phone_email_verify",
+                    "methode": "POST",
+                    "payload": {
+                        "registration_id": "str",
+                        "phone_otp": "str",
+                        "email_otp": "str"
+                    }
                 }
             )
 
@@ -410,13 +159,88 @@ class RegistrationService(UserRepository, WalletService):
             self.db.rollback()
             raise
 
-        except ValueError:
+        except Exception as e:
             self.db.rollback()
-            raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+    async def phone_email_verify(
+        self,
+        payload: PhoneEmailVeryfication
+    ):
+        try:
+            redis_key = f"registration:{payload.registration_id}"
+
+            registration_data = await redis_manager.get(redis_key)
+            registration_email_otp = await redis_manager.get(f"registration:{payload.registration_id}:email")
+            registration_phone_otp = await redis_manager.get(f"registration:{payload.registration_id}:phone")
+
+            if not registration_data:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Registration data not found or expired. Please register again."
+                )
+
+            if registration_email_otp != payload.email_otp:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid email OTP. Please check the OTP and try again."
+                )
+
+            if registration_phone_otp != payload.phone_otp:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid phone OTP. Please check the OTP and try again."
+                )
+
+            await redis_manager.delete(redis_key)
+            await redis_manager.delete(f"registration:{payload.registration_id}:email")
+            await redis_manager.delete(f"registration:{payload.registration_id}:phone")
+            
+            created_user: AccountTable = self.create_new_user(
+                full_name=registration_data.get("full_name"),
+                email_address=registration_data.get("email_address"),
+                phone_number=registration_data.get("phone_number"),
+                country_code=registration_data.get("country_code"),
+                user_password=registration_data.get("password_hash"),
+                profile_image_url=String.DEMO_PROFILE_IMAGE_URL,
+                referral_account=registration_data.get("referral_account"),
+                device_uuid=registration_data.get("device_uuid"),
+                device_name=registration_data.get("device_name"),
+                device_type=registration_data.get("device_type"),
+                platform=registration_data.get("platform"),
+                password_is_hashed=True
+            )
+
+            if not created_user:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to create user. Please try again."
+                )
+
+            self.db.commit()
+            self.db.refresh(created_user)
+
+            return GlobalResponse(
+                success=True,
+                message="Verification successful. Your account has been created.",
+                data={
+                    "account_id": created_user.account_id,
+                    "access_token": None,
+                    "refresh_token": None
+                },
+                next_step={
+                    
+                }
+            )
+
+        except HTTPException:
+            self.db.rollback()
+            raise
 
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-        
 
+        

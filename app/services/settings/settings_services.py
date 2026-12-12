@@ -2,7 +2,7 @@ from typing import Any, Dict
 
 from sqlalchemy.orm import Session
 
-from app.model import AppConfigTable
+from app.models import AppConfigTable
 from app.schema import GlobalResponse
 
 

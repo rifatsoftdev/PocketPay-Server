@@ -15,7 +15,7 @@ from app.services import RechargeServices
 from app.services.wallet.wallet_service import WalletService
 
 from app.enums import ActivityStatus, TransactionType, TransactionStatus, TransactionDirection, PaymentMethods
-from app.model import WalletTable, TransactionTable, MobileOperatorTable
+from app.models import WalletTable, TransactionTable, MobileOperatorTable
 
 
 

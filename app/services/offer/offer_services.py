@@ -2,9 +2,9 @@ from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String
-from app.model import OfferTable
+from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
-from app.utils.helpers import utc6dhaka
+from app.utils.helpers import utcnow
 
 
 class OfferServices:
@@ -160,7 +160,7 @@ class OfferServices:
             query = self.db.query(OfferTable)
 
             if not include_expired:
-                query = query.filter(OfferTable.expires_at >= utc6dhaka())
+                query = query.filter(OfferTable.expires_at >= utcnow())
 
             offers = query.order_by(OfferTable.created_at.desc()).all()
 

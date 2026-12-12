@@ -10,7 +10,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from app.constants import AnsiColor, String, ENV
 from app.utils import Generators, Helpers
 from app.enums import ActivityStatus, PaymentMethods, TransactionDirection, TransactionStatus, TransactionType
-from app.model import MobileOperatorTable, TransactionTable, UserTable, WalletTable
+from app.models import MobileOperatorTable, TransactionTable, AccountTable, WalletTable
 from app.schema import GlobalResponse, MobileRechargeRequest, SendMoneyRequest
 
 from app.services.auth.user_verification import UserVerificationService
@@ -188,11 +188,11 @@ class WalletService:
                     detail="Receiver's wallet not found"
                 )
 
-            sender = self.db.query(UserTable).filter(
-                UserTable.user_id == sender_id
+            sender = self.db.query(AccountTable).filter(
+                AccountTable.user_id == sender_id
             ).first()
-            receiver = self.db.query(UserTable).filter(
-                UserTable.user_id == receiver_id
+            receiver = self.db.query(AccountTable).filter(
+                AccountTable.user_id == receiver_id
             ).first()
 
             if not sender:
@@ -431,20 +431,20 @@ class WalletService:
                 raise HTTPException(status_code=400, detail="Amount must be greater than zero")
 
             combined_phone = (
-                func.coalesce(UserTable.country_code, "")
-                + func.coalesce(UserTable.phone_number, "")
+                func.coalesce(AccountTable.country_code, "")
+                + func.coalesce(AccountTable.phone_number, "")
             )
             combined_phone_without_plus = func.replace(combined_phone, "+", "")
 
             receiver_filters = [
-                UserTable.phone_number.in_(recipient_lookup_values),
+                AccountTable.phone_number.in_(recipient_lookup_values),
                 combined_phone.in_(recipient_lookup_values),
                 combined_phone_without_plus.in_(recipient_lookup_values),
-                UserTable.email_address == recipient_phone,
-                UserTable.user_id == recipient_phone
+                AccountTable.email_address == recipient_phone,
+                AccountTable.user_id == recipient_phone
             ]
 
-            receiver = self.db.query(UserTable).filter(
+            receiver = self.db.query(AccountTable).filter(
                 or_(*receiver_filters)
             ).first()
 

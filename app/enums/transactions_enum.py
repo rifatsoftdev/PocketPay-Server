@@ -22,8 +22,8 @@ class TransactionStatus(str, PyEnum):
 
 
 class TransactionDirection(str, PyEnum):
-    IN = "in"
-    OUT = "out"
+    DEBIT = "debit"
+    CREDIT = "credit"
 
 
 class PaymentMethods(str, PyEnum):

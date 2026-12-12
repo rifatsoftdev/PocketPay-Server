@@ -5,7 +5,7 @@ from decimal import Decimal
 from app.constants import AnsiColor, String
 from app.schema import GlobalResponse, DonationOut, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
 from app.enums import ActivityStatus, PaymentMethods, NotificationType, TransactionDirection, TransactionStatus, TransactionType
-from app.model import TransactionTable, WalletTable, DonationTable, AdminTable, UserTable
+from app.models import TransactionTable, WalletTable, DonationTable, AdminTable, UserTable
 from app.services.auth.token_service import TokenGenerators
 from app.utils import Generators, Helpers
 

@@ -6,13 +6,13 @@ from sqlalchemy import or_, and_, func, desc
 
 from app.constants import AnsiColor, String, ENV
 from app.enums import NotificationType
-from app.model import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, AdminTable
+from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, AdminTable
 from app.schema import GlobalResponse, CancelDeleteAccountRequest
 from app.utils import Helpers, Generators, Hashing
 
-from app.model.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
+from app.models.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
 
-from app.model import AdminSessionTable, UserTable, WalletTable, KYCTable
+from app.models import AdminSessionTable, AccountTable, WalletTable, KYCTable
 from app.services.auth.user_verification import UserVerificationService
 from app.schema.auth_schemas import DeleteAccountRequest
 from app.services.auth.user_verification import UserVerificationService
@@ -724,8 +724,8 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
 
     def get_user_details(self, user_id: str) -> GlobalResponse:
         try:
-            user = self.db.query(UserTable).filter(
-                UserTable.user_id == user_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.user_id == user_id
             ).first()
 
             if not user:

@@ -6,7 +6,7 @@ from app.constants import AnsiColor, String
 
 from app.utils.hashing import Hashing
 from app.enums import KYCStatus
-from app.model import UserTable, SettingsTable, SessionTable, AdminTable, AdminSessionTable, KYCTable
+from app.models import SettingsTable, SessionTable, AdminTable, AdminSessionTable, KYCTable, AccountTable
 
 from app.services.auth.token_service import TokenGenerators
 
@@ -96,7 +96,7 @@ class UserVerificationService(TokenGenerators):
         db: Session = None,
         android_id: str = None,
         android_uuid: str = None,
-    ) -> UserTable:
+    ) -> AccountTable:
         
         try:
             db_session = db or self.db
@@ -110,8 +110,8 @@ class UserVerificationService(TokenGenerators):
                 )
 
             # fetch user
-            user = db_session.query(UserTable).filter(
-                UserTable.user_id == user_id
+            user = db_session.query(AccountTable).filter(
+                AccountTable.account_id == user_id
             ).first()
             
             # print(user)

@@ -26,6 +26,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         authorization = request.headers.get("authorization")
+
         if not authorization:
             return self._unauthorized("Missing Authorization header")
 
@@ -33,16 +34,19 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return self._unauthorized("Invalid token format")
 
         access_token = authorization.split(" ", 1)[1].strip()
+
         if not access_token:
             return self._unauthorized("Invalid Token")
 
         db = SessionLocal()
+
         try:
             verifier = UserVerificationService(db=db, request=request, authorization=authorization)
             user_id = verifier.verify_access_token(access_token=access_token)
         except Exception as exc:
             status_code = getattr(exc, "status_code", status.HTTP_401_UNAUTHORIZED)
             detail = getattr(exc, "detail", "Invalid or Expired Token")
+            
             return JSONResponse(
                 status_code=status_code,
                 content={
@@ -74,3 +78,4 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 "data": {}
             }
         )
+

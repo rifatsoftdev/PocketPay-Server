@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from app.constants import AnsiColor, ENV, String
 from app.enums import TwoFactorType
-from app.model import OTPTable, TwoFactorTable
+from app.models import BackupTwoFactorTable
 from app.schema import (
     GlobalResponse, TOTPSetupRequest, TOTPConfirmRequest, TOTPAuthDisableRequest,
     EmailTFASetupRequest, EmailTFAConfirmRequest, EmailTFADisableRequest
@@ -44,16 +44,16 @@ class TFAServices(TokenGenerators):
             advance_check=False
         )
 
-    def __get_method(self, user_id: str, method_type: TwoFactorType) -> TwoFactorTable | None:
-        return self.db.query(TwoFactorTable).filter(
-            TwoFactorTable.user_id == user_id,
-            TwoFactorTable.method_type == method_type
+    def __get_method(self, user_id: str, method_type: TwoFactorType) -> BackupTwoFactorTable | None:
+        return self.db.query(BackupTwoFactorTable).filter(
+            BackupTwoFactorTable.user_id == user_id,
+            BackupTwoFactorTable.method_type == method_type
         ).first()
 
     def __has_enabled_method(self, user_id: str) -> bool:
-        return self.db.query(TwoFactorTable).filter(
-            TwoFactorTable.user_id == user_id,
-            TwoFactorTable.is_enabled == True
+        return self.db.query(BackupTwoFactorTable).filter(
+            BackupTwoFactorTable.user_id == user_id,
+            BackupTwoFactorTable.is_enabled == True
         ).first() is not None
 
     def __upsert_method(
@@ -63,10 +63,10 @@ class TFAServices(TokenGenerators):
         is_enabled: bool,
         delivery_address: str = None,
         secret_key: str = None
-    ) -> TwoFactorTable:
+    ) -> BackupTwoFactorTable:
         method = self.__get_method(user_id, method_type)
         if not method:
-            method = TwoFactorTable(
+            method = BackupTwoFactorTable(
                 user_id=user_id,
                 method_type=method_type
             )

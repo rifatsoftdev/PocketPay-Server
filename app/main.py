@@ -1,3 +1,5 @@
+# PocketPay-Server/app/main.py
+
 from fastapi import FastAPI, Header, Request, HTTPException, status
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse, FileResponse
@@ -11,44 +13,98 @@ from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
 
 from pathlib import Path
+from contextlib import asynccontextmanager
 
 from app.core.database import SessionLocal
+from app.core.logger_config import logger
+from app.core.redis import redis_client
 from app.constants import ENV
 from app.schema.global_schema import GlobalResponse
 from app.middleware.auth_middleware import AuthMiddleware
 
-from admin.router.auth_router import admin_auth_router
-from admin.router.access_router import admin_access_router
+# from admin.router.auth_router import admin_auth_router
+# from admin.router.access_router import admin_access_router
 
 from app.router.auth_router import auth_router
 from app.router.bank_router import bank_router
-from app.router.bill_router import bill_router
+# from app.router.bill_router import bill_router
 from app.router.country_router import country_router
-from app.router.dev_router import dev_router
-from app.router.donation_router import donation_router
-from app.router.history_router import history_router
-from app.router.notify_router import notyfy_router
-from app.router.offer_router import offer_router
-from app.router.qr_router import qr_router
-from app.router.recharge_router import recharge_router
-from app.router.template_router import template_router
-from app.router.settings_router import settings_router
-from app.router.tfa_router import tfa_router
-from app.router.user_router import user_router
-from app.router.wallet_router import wallet_router
+# from app.router.dev_router import dev_router
+# from app.router.donation_router import donation_router
+# from app.router.history_router import history_router
+# from app.router.notify_router import notyfy_router
+# from app.router.offer_router import offer_router
+# from app.router.qr_router import qr_router
+# from app.router.recharge_router import recharge_router
+# from app.router.template_router import template_router
+# from app.router.settings_router import settings_router
+# from app.router.tfa_router import tfa_router
+# from app.router.user_router import user_router
+# from app.router.wallet_router import wallet_router
 
 from app.services.setup.setup_services import SetupServices
 
-from app.core.logger_config import logger
-
 
 logger.info("Main module processing started")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    await redis_client.ping()
+    db = SessionLocal()
+
+    try:
+        setup_services = SetupServices(
+            db=db,
+            background_tasks=None,
+            request=None,
+            authorization=None
+        )
+
+        if all([
+            ENV.DEFAULT_ADMIN_EMAIL,
+            ENV.DEFAULT_ADMIN_PASSWORD,
+            ENV.DEFAULT_ADMIN_NAME
+        ]):
+            setup_services.create_default_admin(
+                email=ENV.DEFAULT_ADMIN_EMAIL,
+                password=ENV.DEFAULT_ADMIN_PASSWORD,
+                full_name=ENV.DEFAULT_ADMIN_NAME
+            )
+        else:
+            print(
+                "Default admin skipped: "
+                "DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, "
+                "or DEFAULT_ADMIN_NAME is missing."
+            )
+
+        setup_services.add_default_countries()
+
+        setup_services.create_default_user(
+            email=ENV.DEFAULT_USER_EMAIL,
+            password=ENV.DEFAULT_USER_PASSWORD,
+            full_name=ENV.DEFAULT_USER_NAME
+        )
+
+        setup_services.create_settings()
+
+    finally:
+        db.close()
+
+    yield
+
+    # Shutdown
+    print("Shutting down application... Cleaning up resources if needed.")
+
 
 # create FastAPI
 app = FastAPI(
     title="PocketPay API",
     description="A complete digital wallet and payment solution",
     version=ENV.VERSION,
+    docs_url="/docs",
+    lifespan=lifespan,
 )
 
 # Configure CORS middleware
@@ -90,53 +146,10 @@ TMP_DIR = Path("uploads/tmp")
 # rate limet 100 request per minutes
 limiter = Limiter(
     key_func=get_remote_address,
-    default_limits=["100/minute"],
+    default_limits=["50/minute"],
     storage_uri=ENV.REDIS_URL,
     headers_enabled=True,
 )
-
-
-@app.on_event("startup")
-def create_default_admin_on_startup():
-    db = SessionLocal()
-    try:
-        setupServices = SetupServices(
-            db=db,
-            background_tasks=None,
-            request=None,
-            authorization=None
-        )
-
-        if all([ENV.DEFAULT_ADMIN_EMAIL, ENV.DEFAULT_ADMIN_PASSWORD, ENV.DEFAULT_ADMIN_NAME]):
-            setupServices.create_default_admin(
-                email=ENV.DEFAULT_ADMIN_EMAIL,
-                password=ENV.DEFAULT_ADMIN_PASSWORD,
-                full_name=ENV.DEFAULT_ADMIN_NAME
-            )
-        else:
-            print("Default admin skipped: DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, or DEFAULT_ADMIN_NAME is missing.")
-
-        setupServices.add_default_countries()
-
-        setupServices.create_default_user(
-            email=ENV.DEFAULT_USER_EMAIL,
-            password=ENV.DEFAULT_USER_PASSWORD,
-            full_name=ENV.DEFAULT_USER_NAME
-        )
-
-        setupServices.create_settings()
-
-    finally:
-        db.close()
-
-
-
-
-@app.on_event("shutdown")
-def shutdown_event():
-    print("Shutting down application... Cleaning up resources if needed.")
-
-
 
 
 # Custom exception handlers
@@ -197,25 +210,25 @@ async def favicon():
 
 
 # Include routers
-app.include_router(admin_access_router, prefix="/admin", tags=["Admin Management"]) # check
-app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"])   # check
+# app.include_router(admin_access_router, prefix="/admin", tags=["Admin Management"]) # check
+# app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"])   # check
 
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])            # check
 app.include_router(bank_router, prefix="/bank", tags=["Bank Management"])           # check
-app.include_router(bill_router, prefix="/bill", tags=["Bill Payment"])              # check
+# app.include_router(bill_router, prefix="/bill", tags=["Bill Payment"])              # check
 app.include_router(country_router, prefix="/country", tags=["Countries"])           # check
-app.include_router(dev_router, prefix="/dev", tags=["Development"])                 # check
-app.include_router(donation_router, prefix="/donation", tags=["Donations"])         # check
-app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
-app.include_router(notyfy_router, prefix="/ws", tags=["Notifications"])             # check
-app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check
-app.include_router(qr_router, prefix="/qr", tags=["Mack QR"])                       # check
-app.include_router(recharge_router, prefix="/recharge", tags=["Mobile Recharge"])   # check
-app.include_router(template_router, prefix="", tags=["Templates"])                  # check
-app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
-app.include_router(tfa_router, prefix="/tfa", tags=["Two-Factor Authentication"])   # check
-app.include_router(user_router, prefix="/user", tags=["User Data"])                 # check
-app.include_router(wallet_router, prefix="/wallet", tags=["Wallet"])                # check
+# app.include_router(dev_router, prefix="/dev", tags=["Development"])                 # check
+# app.include_router(donation_router, prefix="/donation", tags=["Donations"])         # check
+# app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
+# app.include_router(notyfy_router, prefix="/ws", tags=["Notifications"])             # check
+# app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check
+# app.include_router(qr_router, prefix="/qr", tags=["Mack QR"])                       # check
+# app.include_router(recharge_router, prefix="/recharge", tags=["Mobile Recharge"])   # check
+# app.include_router(template_router, prefix="", tags=["Templates"])                  # check
+# app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
+# app.include_router(tfa_router, prefix="/tfa", tags=["Two-Factor Authentication"])   # check
+# app.include_router(user_router, prefix="/user", tags=["User Data"])                 # check
+# app.include_router(wallet_router, prefix="/wallet", tags=["Wallet"])                # check
 
 
 

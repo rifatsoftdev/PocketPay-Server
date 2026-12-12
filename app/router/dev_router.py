@@ -7,7 +7,7 @@ from app.constants.string import String
 from app.schema.dev_schema import PaymentRequest
 from app.schema.global_schema import GlobalResponse, GlobalRequest
 
-from app.model.dev_table import DevTable
+from app.models.dev_table import DevTable
 
 from app.enums.transactions_enum import TransactionType, TransactionStatus, TransactionDirection
 

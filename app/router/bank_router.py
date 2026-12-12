@@ -14,9 +14,9 @@ from app.enums.notification_enum import NotificationType
 
 from app.enums import PaymentMethods, ActivityStatus
 
-from app.model.bank_table import BankTable
-from app.model.wallet_table import WalletTable
-from app.model.transaction_table import TransactionTable
+from app.models.bank_table import BankTable
+from app.models.wallet_table import WalletTable
+from app.models.transaction_table import TransactionTable
 
 from app.schema.bank_schema import BankListOut, PocketToBankRequest, BankToPocketRequest
 from app.schema.global_schema import GlobalResponse
@@ -24,7 +24,7 @@ from app.schema.global_schema import GlobalResponse
 from app.services.auth.user_verification import UserVerificationService
 from app.utils.generators import Generators
 from app.services.notification.noticication_services import NotificationServices, NotificationData
-from app.utils.helpers import utc6dhaka
+from app.utils import TimezoneHelpers
 
 from app.services import BankServises
 

@@ -16,4 +16,5 @@ class GlobalResponse(BaseModel):
     success: bool
     message: str
     data: dict
+    next_step: Optional[dict] = None
     pagination: Optional[dict] = None

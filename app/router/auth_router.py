@@ -10,7 +10,7 @@ from app.schema import (
     LoginRequest, RegisterRequest, OTPRequest, VerifyOTPRequest, LogoutAllRequest,
     ChangePasswordRequest, CancelDeleteAccountRequest, LinkGoogleAccountRequest,
     DeleteAccountRequest, ResetPasswordRequest, LogoutRequest, TOTPSetupRequest,
-    AccessTokenRequest, FinalSetupRequest
+    AccessTokenRequest, PhoneEmailVeryfication, LoginVerificationRequest
 )
 from app.services import (
     GoogleOauth, TFAServices,
@@ -22,6 +22,50 @@ from app.services import (
 
 
 auth_router = APIRouter()
+
+
+
+
+# ==============================================================================
+
+@auth_router.post("/register", response_model=GlobalResponse)
+async def register(
+    payload: RegisterRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    registrationService = RegistrationService(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+        authorization=authorization
+    )
+
+    return await registrationService.register(payload=payload)
+
+
+
+
+# ==============================================================================
+
+@auth_router.post("/verify-email-phone", response_model=GlobalResponse)
+async def register(
+    payload: PhoneEmailVeryfication,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    registrationService = RegistrationService(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+        authorization=authorization
+    )
+
+    return await registrationService.phone_email_verify(payload=payload)
 
 
 
@@ -66,9 +110,33 @@ async def login(
         authorization=authorization
     )
 
-    return accountServices.login(payload=payload)
+    return await accountServices.login(payload=payload)
 
-    
+
+
+
+# ==============================================================================
+
+@auth_router.post("/login-verification")
+@auth_router.post("/login_verification", include_in_schema=False)
+async def login(
+    payload: LoginVerificationRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """User login endpoint."""
+    accountServices = AccountServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+        authorization=authorization
+    )
+
+    return await accountServices.login_verification(payload=payload)
+
+
 
 
 # ==============================================================================
@@ -95,42 +163,22 @@ async def logout(
 
 # ==============================================================================
 
-@auth_router.post("/register", response_model=GlobalResponse)
-async def register(
-    payload: RegisterRequest,
+@auth_router.post("/logout-all")
+def logout_all(
+    payload: LogoutAllRequest,
     request: Request,
     background_tasks: BackgroundTasks,
     authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
-    registrationService = RegistrationService(
+    accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
         authorization=authorization
     )
 
-    return registrationService.register(payload=payload)
-
-
-
-
-@auth_router.post("/final-setup", response_model=GlobalResponse)
-async def final_setup(
-    payload: FinalSetupRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
-    db: Session = Depends(get_db)
-):
-    registrationService = RegistrationService(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
-    )
-
-    return registrationService.final_setup(payload=payload)
+    return accountServices.logout_all(payload=payload)
 
 
 
@@ -175,7 +223,7 @@ async def verify_otp(
         authorization=authorization
     )
 
-    return accountServices.verify_otp(payload=payload)
+    return await accountServices.verify_otp(payload=payload)
 
 
 
@@ -352,28 +400,6 @@ def change_password(
     )
 
     return passwordService.change_password(payload=payload)
-
-
-
-
-# ==============================================================================
-
-@auth_router.post("/logout-all")
-def logout_all(
-    payload: LogoutAllRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
-    db: Session = Depends(get_db)
-):
-    accountServices = AccountServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
-    )
-
-    return accountServices.logout_all(payload=payload)
 
 
 

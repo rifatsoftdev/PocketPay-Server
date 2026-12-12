@@ -1,21 +1,29 @@
 from fastapi import HTTPException, status
-from datetime import datetime
+from datetime import datetime, timezone
 import pytz
 
 
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def utc6dhaka():
-    dhaka = pytz.timezone("Asia/Dhaka")
-    return datetime.now(dhaka)
+# def utc6dhaka():
+#     dhaka = pytz.timezone("Asia/Dhaka")
+#     return datetime.now(dhaka)
 
 
-class Helpers:
+class TimezoneHelpers:
+    @staticmethod
+    def utcnow() -> datetime:
+        return datetime.now(timezone.utc)
+    
     @staticmethod
     def utc6dhaka():
         dhaka = pytz.timezone("Asia/Dhaka")
         return datetime.now(dhaka)
 
+
+class Helpers:
     @staticmethod
     def authorization(authorization: str, advanced: bool = False) -> str:
         if not authorization:

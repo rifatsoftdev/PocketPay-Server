@@ -5,7 +5,7 @@ from jose import JWTError, jwt
 
 from app.constants import ENV, String, AnsiColor
 from app.schema import AccessTokenRequest, GlobalResponse, FCMTokenRequest
-from app.model import SessionTable
+from app.models import SessionTable, AccountTable
 from app.utils import Hashing
 
 
@@ -49,13 +49,20 @@ class TokenService(TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
+        authorization: str,
     ):
         super().__init__(db)
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
         self.authorization = authorization
+    
+    def create_access_token(self, data: dict, expire_day: float = 0, expire_min: float = 0) -> str:
+        pass
 
-    
-    
+    def create_refresh_token(self, data: dict, expire_day: float = 0, expire_min: float = 0) -> str:
+        pass
+
+    def create_password_reset_token(self, account: AccountTable) -> str:
+        pass
+        

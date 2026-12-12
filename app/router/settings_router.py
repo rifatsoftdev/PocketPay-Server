@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.dependencies.admin_auth import AdminAuth
-from app.model.admin_table import AdminPermissions
+from app.models.admin_table import AdminPermissions
 
 from app.services.settings.settings_services import SettingsServices
 from app.schema import GlobalResponse

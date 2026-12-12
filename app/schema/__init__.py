@@ -1,9 +1,9 @@
 from app.schema.auth_schemas import (
-    LoginRequest, RegisterRequest, AccessTokenRequest, FinalSetupRequest,
+    LoginRequest, RegisterRequest, AccessTokenRequest, FCMTokenRequest,
     GoogleLoginRequest,  LogoutAllRequest, DeleteAccountRequest,
     LogoutRequest, ForgetPasswordRequest, ResetPasswordRequest,
     CancelDeleteAccountRequest, ChangePasswordRequest, LinkGoogleAccountRequest,
-    FCMTokenRequest
+    PhoneEmailVeryfication, LoginVerificationRequest
 )
 from app.schema.bank_schema import BankListOut, BankToPocketRequest, PocketToBankRequest
 from app.schema.bill_schemas import (

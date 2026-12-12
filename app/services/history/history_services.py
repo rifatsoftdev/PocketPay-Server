@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.constants import String, AnsiColor
 from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import PaymentRequest, GlobalResponse, GlobalRequest
-from app.model import DevTable, UserTable, WalletTable, TransactionTable
+from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
 from app.utils import Generators, Helpers
 
 from app.services.auth.user_verification import UserVerificationService
@@ -106,8 +106,8 @@ class HistoryServices:
         try:
             notifications_list = []
 
-            user: UserTable = self.db.query(UserTable).filter(
-                UserTable.user_id == user_id
+            user: BackupTwoFactorTable = self.db.query(BackupTwoFactorTable).filter(
+                BackupTwoFactorTable.user_id == user_id
             ).first()
 
             for tx in user.notifications:

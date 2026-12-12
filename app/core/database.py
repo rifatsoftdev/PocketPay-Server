@@ -1,5 +1,5 @@
 from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import sessionmaker
 
 from app.constants import ENV
@@ -37,7 +37,7 @@ SessionLocal = sessionmaker(
 Base = declarative_base()
 
 # Models import
-import app.model  # loads ALL models 
+import app.models  # loads ALL models 
 
 # ✅ Create all tables in DB
 Base.metadata.create_all(bind=engine)

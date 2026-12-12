@@ -1,0 +1,36 @@
+from sqlalchemy import (
+    Column, Integer, String, DateTime,
+    Boolean, ForeignKey
+)
+from sqlalchemy.orm import relationship
+
+from app.core.database import Base
+from app.utils.helpers import utcnow
+
+
+class ResetPasswordTable(Base):
+    __tablename__ = "password_reset"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    account_id = Column(
+        String,
+        ForeignKey("user_account.account_id"),
+        nullable=False,
+        index=True
+    )
+
+    password_token = Column(String, nullable=False, unique=True)
+    device_id = Column(String, nullable=True)
+    device_uuid = Column(String, nullable=True)
+
+    is_used = Column(Boolean, nullable=False, default=False)
+
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user_account = relationship(
+        "AccountTable",
+        back_populates="password_resets"
+    )

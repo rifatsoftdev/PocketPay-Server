@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String
 from app.core.database import get_db
-from app.model import OfferTable
+from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
 from app.utils.helpers import utc6dhaka
 from app.services import OfferServices

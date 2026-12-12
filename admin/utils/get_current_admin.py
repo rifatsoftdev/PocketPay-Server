@@ -7,7 +7,7 @@ from app.constants.colors import AnsiColor
 from app.constants.string import String
 
 from app.core.database import get_db
-from app.model.admin_table import AdminTable
+from app.models.admin_table import AdminTable
 from app.utils.token import Token
 
 

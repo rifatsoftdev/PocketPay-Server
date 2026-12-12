@@ -4,7 +4,7 @@ import cloudinary.uploader
 from sqlalchemy.orm import Session
 
 from app.constants import ENV
-from app.model import CloudinaryHistory
+from app.models import CloudinaryHistory
 
 
 class CloudinaryStorage:

@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.constants import String, AnsiColor
 from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import PaymentRequest, GlobalResponse, GlobalRequest
-from app.model import DevTable, UserTable, WalletTable, TransactionTable
+from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
 from app.utils import Generators, Helpers
 
 from app.services.auth.user_verification import UserVerificationService
@@ -51,8 +51,8 @@ class DeveloperServices:
             if not developer:
                 raise HTTPException(status_code=403, detail="Invalid developer credentials")
 
-            dev_user = self.db.query(UserTable).filter(
-                UserTable.user_id == payload.user_id
+            dev_user = self.db.query(BackupTwoFactorTable).filter(
+                BackupTwoFactorTable.user_id == payload.user_id
             ).first()
 
             if not dev_user:
@@ -60,14 +60,14 @@ class DeveloperServices:
 
             account = payload.user_account
             conditions = [
-                UserTable.phone_number == account,
-                UserTable.email_address == account,
-                UserTable.user_id == account
+                BackupTwoFactorTable.phone_number == account,
+                BackupTwoFactorTable.email_address == account,
+                BackupTwoFactorTable.user_id == account
             ]
             if account.startswith("880") and len(account) > 3:
-                conditions.append(UserTable.phone_number == account[3:])
+                conditions.append(BackupTwoFactorTable.phone_number == account[3:])
 
-            payer = self.db.query(UserTable).filter(or_(*conditions)).first()
+            payer = self.db.query(BackupTwoFactorTable).filter(or_(*conditions)).first()
 
             if not payer:
                 raise HTTPException(status_code=404, detail=String.USER_NOT_FOUND)

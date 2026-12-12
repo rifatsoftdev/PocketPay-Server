@@ -1,17 +1,20 @@
 
 from datetime import timedelta
+import uuid
 
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String, ENV
-from app.enums import NotificationType
-from app.model import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, TwoFactorTable, UserTable
+from app.enums import NotificationType, OTPMethod, OTPPurpose
+from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable
 from app.schema import (
     GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
-    LogoutRequest, LogoutAllRequest, FCMTokenRequest, AccessTokenRequest
+    LogoutRequest, LogoutAllRequest, FCMTokenRequest, AccessTokenRequest, LoginVerificationRequest
 )
-from app.utils import Hashing, Helpers
+from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
+from app.dependencies.email_serivce import EmailSent
+from app.services.redis_manager import redis_manager
 
 from app.services.auth.user_verification import UserVerificationService
 from app.services.auth.otp_service import OTPService
@@ -68,7 +71,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         visible_prefix = min(4, len(phone_number) - 2)
         return f"{phone_number[:visible_prefix]}{'*' * (len(phone_number) - visible_prefix - 2)}{phone_number[-2:]}"
 
-    def _masked_tfa_destination(self, method_type: str, method: TwoFactorTable, user: UserTable) -> str | None:
+    def _masked_tfa_destination(self, method_type: str, method: BackupTwoFactorTable, user: AccountTable) -> str | None:
         delivery_address = method.delivery_address
 
         if method_type == "email":
@@ -80,28 +83,34 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
         return None
 
-    def login(
+    @staticmethod
+    def _send_login_otp_email(email_address: str, otp: str) -> bool:
+        body = f"""
+        <html><body style="font-family:Arial,sans-serif;color:#333">
+          <h2>Your PocketPay login verification code</h2>
+          <p>Your OTP code is <strong style="font-size:24px">{otp}</strong>.</p>
+          <p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>
+        </body></html>
+        """
+        return EmailSent().send_email(email_address, "Your PocketPay login OTP", body)
+
+    async def login(
         self, 
         payload: LoginRequest
     ) -> GlobalResponse:
+        """
+        1. Verify user credentials (email/phone and password)
+        2. Send OTP. Verification are also required for all login attempta.
+
+        """
         try:
-            email_address: str = payload.email_address
-            phone_number: str = payload.phone_number
-            country_code: str = payload.country_code
+            email_address = payload.email_address
+            phone_number = payload.phone_number
+            country_code = payload.country_code
             user_password: str = payload.user_password
-            device_id: str = payload.device_id
-            device_uuid: str = payload.device_uuid
-            
-            # Request info
-            ip: str = self.request.client.host
-            user_agent: str = self.request.headers.get("user-agent")
-            auth: str = self.request.headers.get("authorization"),
-            path: str = self.request.url.path,
-            query: dict = dict(self.request.query_params),
-            cookies: dict = self.request.cookies
-            
-            # user login on phone number
-            user: UserTable = self.check_user_already_exists(
+            device_uuid = payload.device_uuid
+
+            user: AccountTable = self.check_user_already_exists(
                 email=email_address,
                 phone=phone_number,
                 country_code=country_code
@@ -134,131 +143,178 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                     detail=String.PASSWORD_NOT_SET
                 )
 
-            # check password
-            if (not Hashing.verify_password(user_password, user.password_hash)):
+            if not Hashing.verify_password(user_password, user.password_hash):
                 raise HTTPException(
                     status_code=401,
                     detail=String.INVALID_PASSWORD
                 )
 
-            access_token = None
-            refresh_token = None
+            if not user.email_address:
+                raise HTTPException(status_code=400, detail="Email address is required for login verification")
 
-            enabled_tfa_methods = self.db.query(TwoFactorTable).filter(
-                TwoFactorTable.user_id == user.user_id,
-                TwoFactorTable.is_enabled == True
-            ).order_by(
-                TwoFactorTable.is_primary.desc(),
-                TwoFactorTable.created_at.asc()
-            ).all()
+            otp = Generators.generate_otp()
+            nonce = uuid.uuid4().hex
 
-            two_factor_method_names = [
-                self._normalize_tfa_method(method.method_type)
-                for method in enabled_tfa_methods
-            ]
-            two_factor_methods = [
-                {
-                    "method": method_type,
-                    "delivery_address": self._masked_tfa_destination(method_type, method, user),
-                    "is_primary": method.is_primary
-                }
-                for method, method_type in zip(enabled_tfa_methods, two_factor_method_names)
-            ]
-            is_2fa_required = bool(two_factor_method_names)
-
-            if not is_2fa_required:
-                token_data = {
-                    "user_id": user.user_id,
+            otp_token = self._create_token(
+                token_type="otp_token",
+                expire_min=ENV.OTP_TOKEN_EXPIRE_MIN,
+                data={
+                    "account_id": user.account_id,
                     "email_address": user.email_address,
-                    "device_id": device_id,
-                    "device_uuid": device_uuid
+                    "device_uuid": device_uuid,
+                    "device_name": payload.device_name,
+                    "device_type": payload.device_type,
+                    "platform": payload.platform,
+                    "method": OTPMethod.EMAIL.value,
+                    "purpose": OTPPurpose.LOGIN.value,
+                    "nonce": nonce,
                 }
-
-                access_token = self._create_token(
-                    token_type="access",
-                    expire_min=ENV.ACCESS_EXPIRE,
-                    data=token_data
-                )
-
-                refresh_token = self._create_token(
-                    token_type="refresh",
-                    expire_day=ENV.REFRESH_EXPIRE,
-                    data=token_data
-                )
-            
-            # create a session
-            session = SessionTable(
-                user_id=user.user_id,
-                fcm_token=None,
-                access_token_hash=Hashing.create_hash(access_token) if access_token else None,
-                refresh_token_hash=Hashing.create_hash(refresh_token) if refresh_token else None,
-                device_uuid=device_uuid,
-                device_id=device_id,
-                login_at=Helpers.utc6dhaka(),
-                last_ip_address=ip,
-                is_login=not is_2fa_required,
-                otp_verified=not is_2fa_required
             )
-            self.db.add(session)
-
-            # user Notification
-            new_notification = NotificationTable(
-                target_id=user.user_id,
-                type=NotificationType.ALERT,
-                title="New Login Detected",
-                body=f"Your account was logged in from IP {ip} on {Helpers.utc6dhaka()}. If this wasn’t you, change your password immediately."
+            await redis_manager.set(
+                key=f"login_otp:{user.email_address}",
+                value=otp,
+                expire=ENV.OTP_TOKEN_EXPIRE_MIN * 60
             )
-            self.db.add(new_notification)
-
-            # all commit and refresh
-            self.db.commit()
-            self.db.refresh(session)
-            self.db.refresh(new_notification)
-
-            if is_2fa_required:
-                request_token: str = self._create_token(
-                    token_type="otp_token",
-                    expire_min=5,
-                    data={
-                        "user_id": user.user_id,
-                        "device_id": device_id,
-                        "device_uuid": device_uuid,
-                        "type": "2fa_request"
-                    }
-                )
-                
-                return GlobalResponse(
-                    success=True,
-                    message="Two-factor verification required",
-                    data={
-                        "requires_2fa": True,
-                        "request_token": request_token, 
-                        "otp_token": request_token,
-                        "two_factor_methods": two_factor_methods,
-                        "user_id": user.user_id,
-                        "device_id": device_id,
-                        "device_uuid": device_uuid
-                    }
-                )
+            self.background_tasks.add_task(self._send_login_otp_email, user.email_address, otp)
 
             return GlobalResponse(
                 success=True,
-                message="Login successful",
+                message="Login verification code sent to your email.",
                 data={
-                    "requires_2fa": False,
-                    "user_id": user.user_id,
-                    "access_token": access_token,
-                    "refresh_token": refresh_token,
-                    "token_type": "bearer",
-                    "expires_in": ENV.ACCESS_EXPIRE,
+                    "requires_2fa": True,
+                    "otp_token": otp_token,
+                    "method": OTPMethod.EMAIL.value,
+                    "purpose": OTPPurpose.LOGIN.value,
                     "email_address": user.email_address,
-                    "phone_number": f"{user.country_code or ''}{user.phone_number or ''}" or None
+                    "device_id": device_uuid,
+                    "device_uuid": device_uuid,
+                },
+                next_step= {
+                    "api": "auth/login_verification", 
+                    "methode": "POST",
+                    "payload": {
+                        "otp_token": "str",
+                        "email_address": "email_address",
+                        "otp": "otp"
+                    }
                 }
             )
         
         except HTTPException:
             raise
         
+        except Exception as e:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+    async def login_verification(
+        self,
+        payload: LoginVerificationRequest
+    ) -> GlobalResponse:
+        try:
+            token_data = self._decode_token(payload.otp_token)
+
+            if not token_data or token_data.get("type") != "otp_token":
+                raise HTTPException(status_code=401, detail="Invalid or expired OTP token")
+
+            if token_data.get("purpose") != OTPPurpose.LOGIN.value:
+                raise HTTPException(status_code=400, detail="Invalid OTP purpose")
+            
+            if token_data.get("method") != OTPMethod.EMAIL.value:
+                raise HTTPException(status_code=400, detail="Login OTP must be verified by email")
+
+            account_id = token_data.get("account_id")
+            email_address = token_data.get("email_address")
+            device_uuid = token_data.get("device_uuid")
+            
+            # Device details are bound into the signed OTP token during login;
+            # the client only needs to return the token, email, and OTP here.
+            if (not account_id or not email_address or not device_uuid
+                    or email_address.lower() != payload.email_address.lower()):
+                raise HTTPException(status_code=401, detail="OTP verification details do not match")
+
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == account_id,
+                AccountTable.email_address == email_address
+            ).first()
+
+            if not user:
+                raise HTTPException(status_code=404, detail=String.USER_NOT_FOUND)
+
+            settings: SettingsTable = user.settings
+
+            if not settings:
+                raise HTTPException(status_code=404, detail=String.SETTINGS_NOT_FOUND)
+            
+            if settings.account_locked:
+                raise HTTPException(status_code=401, detail=String.ACCOUNT_LOCKED)
+
+            otp_key = f"login_otp:{email_address}"
+
+            otp_hash = await redis_manager.get(otp_key)
+
+            if not otp_hash:
+                raise HTTPException(status_code=401, detail=String.TIME_LIMET_EXPAIRE)
+            
+            if payload.otp != otp_hash:
+                raise HTTPException(status_code=401, detail=String.INVALID_OTP)
+
+            ip_address = self.request.client.host if self.request.client else None
+            session_id = str(uuid.uuid4())
+
+            token_claims = {
+                "user_id": user.account_id,
+                "account_id": user.account_id,
+                "session_id": session_id,
+                "email_address": user.email_address,
+                "device_uuid": device_uuid,
+            }
+            access_token = self._create_token(
+                data=token_claims,
+                token_type="access",
+                expire_min=ENV.ACCESS_EXPIRE
+            )
+            refresh_token = self._create_token(
+                data=token_claims,
+                token_type="refresh",
+                expire_day=ENV.REFRESH_EXPIRE
+            )
+
+            session = SessionTable(
+                session_id=session_id,
+                account_id=user.account_id,
+                fcm_token=None,
+                device_uuid=device_uuid,
+                device_name=token_data.get("device_name"),
+                device_type=token_data.get("device_type"),
+                platform=token_data.get("platform"),
+                last_ip_address=ip_address,
+                is_login=True,
+                otp_verified=True
+            )
+            self.db.add(session)
+            self.db.commit()
+
+            await redis_manager.delete(otp_key)
+
+            return GlobalResponse(
+                success=True,
+                message="OTP verified successfully",
+                data={
+                    "user_id": user.account_id,
+                    "access_token": access_token,
+                    "refresh_token": refresh_token,
+                    "token_type": "bearer",
+                    "expires_in": ENV.ACCESS_EXPIRE,
+                    "email_address": user.email_address,
+                    "phone_number": f"{user.country_code or ''}{user.phone_number or ''}",
+                }
+            )
+
+        except HTTPException:
+            raise
+
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
@@ -277,7 +333,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
             user_verification_service = UserVerificationService(self.db)
 
-            user: UserTable = user_verification_service.verify_user(
+            user: AccountTable = user_verification_service.verify_user(
                 user_id=user_id,
                 access_token=access_token,
                 device_id=device_id,
@@ -304,7 +360,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             
             session.is_login = False
             session.fcm_token = None
-            session.logout_at = Helpers.utc6dhaka()
+            session.logout_at = TimezoneHelpers.utcnow()
             
             self.db.commit()
             self.db.refresh(session)

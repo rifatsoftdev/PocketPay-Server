@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.constants import AnsiColor, String
 from app.enums import ActivityStatus, BillCategory, PaymentMethods, NotificationType, TransactionDirection, TransactionStatus, TransactionType
-from app.model import BillProviderTable, TransactionTable, WalletTable
+from app.models import BillProviderTable, TransactionTable, WalletTable
 from app.schema import (
     PayBillRequest, 
     BillProviderOut,

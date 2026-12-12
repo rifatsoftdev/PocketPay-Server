@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from email.mime.text import MIMEText
 
 from app.constants import AnsiColor, ENV
-from app.model import UserTable, SessionTable
+from app.models import AccountTable, SessionTable
 from app.templates.notification_template import NotificationTemplate
 
 from app.router.notify_router import check_online_user, send_notification as send_ws_notification
@@ -165,8 +165,8 @@ class NotificationServices:
 
 
     async def _process_fallback_notification(self, data: NotificationData):
-        user = self.db.query(UserTable).filter(
-            UserTable.user_id == data.user_id
+        user = self.db.query(AccountTable).filter(
+            AccountTable.user_id == data.user_id
         ).first()
 
         if not user:

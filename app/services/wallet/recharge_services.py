@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from app.core.database import get_db
 from app.constants import String, AnsiColor
-from app.model import WalletTable, TransactionTable, MobileOperatorTable, AdminTable, AdminSessionTable
+from app.models import WalletTable, TransactionTable, MobileOperatorTable, AdminTable, AdminSessionTable
 from app.enums import NotificationType, ActivityStatus, TransactionType, TransactionStatus, TransactionDirection, PaymentMethods
 from app.schema import MobileRechargeRequest, NewOperatorRequest, OperatorDeactivateRequest, OperatorActivateRequest, GlobalResponse
 from app.services.auth.token_service import TokenGenerators

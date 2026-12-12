@@ -5,14 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String
 from app.enums import NotificationType, ActivityStatus
-from app.model import SessionTable, SettingsTable, AdminTable, CountryTable, UserTable, WalletTable, AppConfigTable
+from app.models import SessionTable, SettingsTable, AdminTable, CountryTable, AccountTable, WalletTable, AppConfigTable
 from app.schema import GlobalResponse, CancelDeleteAccountRequest
 from app.utils import Generators, Hashing
 
-from app.model.admin_table import AdminRole
+from app.models.admin_table import AdminRole
+from app.services.auth.user_repository import UserRepository
 
 
-class SetupServices:
+class SetupServices(UserRepository):
     def __init__(
         self,
         db: Session,
@@ -98,68 +99,29 @@ class SetupServices:
             self.db.add(country)
             self.db.flush()
 
-        existing_user = self.db.query(UserTable).filter(
-            UserTable.user_id == String.SYSTEM_USER_ID
-        ).first()
+        total_accounts = self.db.query(AccountTable).count()
 
-        if not existing_user:
-            existing_user = UserTable(
-                user_id=String.SYSTEM_USER_ID,
-                full_name=full_name,
-                email_address=email,
-                country_code=country.country_code,
-                phone_number="01234567890",
-                password_hash=Hashing.create_hash(password),
-                profile_image_url=String.DEMO_PROFILE_IMAGE_URL,
-                phone_verified=True,
-                email_verified=True
-            )
-            self.db.add(existing_user)
-            self.db.flush()
+        if total_accounts > 0:
+            existing_user = self.db.query(AccountTable).first()
+            return existing_user
 
-        wallet = self.db.query(WalletTable).filter(
-            WalletTable.user_id == existing_user.user_id
-        ).first()
 
-        if not wallet:
-            self.db.add(WalletTable(
-                user_id=existing_user.user_id,
-                currency="BDT",
-                balance=100000
-            ))
+        user: AccountTable = self.create_new_user(
+            full_name=full_name,
+            email_address=email,
+            phone_number="01234567890",
+            country_code=country.country_code,
+            user_password=password,
+            profile_image_url=None,
 
-        settings = self.db.query(SettingsTable).filter(
-            SettingsTable.user_id == existing_user.user_id
-        ).first()
+            device_uuid="default-device-uuid",
+            device_name="default-device-name",
+            device_type="default-device-type",
+            platform="default-platform",
+            referral_account=None
+        )
 
-        if not settings:
-            self.db.add(SettingsTable(
-                user_id=existing_user.user_id,
-                allow_notifications=True,
-                dark_mode=False,
-                country=country.country_iso,
-                language="en",
-                account_locked=False,
-                
-            ))
-
-        session = self.db.query(SessionTable).filter(
-            SessionTable.user_id == existing_user.user_id
-        ).first()
-
-        if not session:
-            self.db.add(SessionTable(
-                user_id=existing_user.user_id,
-                session_id=Generators.generate_id("session"),
-                device_id="system",
-                device_uuid="system",
-                last_ip_address="127.0.0.1"
-            ))
-
-        self.db.commit()
-        self.db.refresh(existing_user)
-
-        return existing_user
+        return user
 
     def add_default_countries(self) -> None:
         """

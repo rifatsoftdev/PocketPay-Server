@@ -4,7 +4,7 @@ from typing import List
 from decimal import Decimal
 
 from app.constants import AnsiColor, String, ENV
-from app.model import BankTable, WalletTable, TransactionTable
+from app.models import BankTable, WalletTable, TransactionTable
 from app.enums import ActivityStatus, NotificationType, TransactionDirection, TransactionStatus, TransactionType, PaymentMethods
 from app.schema import GlobalResponse, BankListOut, PocketToBankRequest, BankToPocketRequest
 from app.utils import Helpers, Generators

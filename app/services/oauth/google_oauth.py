@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from google.oauth2 import id_token
 from google.auth.transport import requests
 
-from app.model import UserTable, SessionTable, NotificationTable
+from app.models import AccountTable, SessionTable, NotificationTable
 from app.enums import NotificationType
 from app.constants import ENV, String, AnsiColor
 from app.utils import Hashing, Helpers
@@ -77,7 +77,7 @@ class GoogleOauth(TokenGenerators, WalletService):
                 authorization=self.authorization
             )
             
-            existing_user: UserTable = registrationService.check_user_already_exists(
+            existing_user: AccountTable = registrationService.check_user_already_exists(
                 email=email_address
             )
 
