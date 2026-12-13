@@ -6,13 +6,13 @@ from sqlalchemy import or_, and_, func, desc
 
 from app.constants import AnsiColor, String, ENV
 from app.enums import NotificationType
-from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, AdminTable
+from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, AdminTable, UserProfileTable
 from app.schema import GlobalResponse, CancelDeleteAccountRequest
 from app.utils import Helpers, Generators, Hashing
 
 from app.models.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
 
-from app.models import AdminSessionTable, AccountTable, WalletTable, KYCTable
+from app.models import AccountTable, WalletTable, KYCTable
 from app.services.auth.user_verification import UserVerificationService
 from app.schema.auth_schemas import DeleteAccountRequest
 from app.services.auth.user_verification import UserVerificationService
@@ -30,14 +30,12 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         UserVerificationService.__init__(
             self,
             db=db,
             background_tasks=background_tasks,
             request=request,
-            authorization=authorization
         )
         TokenGenerators.__init__(self, db)
     
@@ -47,17 +45,21 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         payload: AdminLoginRequest
     ) -> GlobalResponse:
         try:
-            email = str(payload.email).strip().lower()
-            password = payload.password
-            device_id = payload.device_id
-            device_uuid = payload.device_uuid
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            email_address: str = str(payload.email_address).strip().lower()
+            admin_password = payload.admin_password
 
             # Request info
             ip = self.request.client.host
 
             # Find admin
-            admin = self.db.query(AdminTable).filter(
-                func.lower(AdminTable.email) == email
+            admin: AdminTable = self.db.query(AdminTable).filter(
+                func.lower(AdminTable.email_address) == email_address
             ).first()
 
             if not admin:
@@ -73,7 +75,7 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
                 )
             
             # Verify password
-            if not Hashing.verify_password(password, admin.password_hash):
+            if not Hashing.verify_password(admin_password, admin.password_hash):
                 raise HTTPException(status_code=401, detail="Invalid password")
 
             # Get permissions based on role
@@ -84,27 +86,32 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
 
             # Current SQLite schema keeps one admin session row per admin_id.
             # Reuse it on repeated login instead of inserting a duplicate admin_id.
-            session = self.db.query(AdminSessionTable).filter(
-                AdminSessionTable.admin_id == admin.admin_id
+            session = self.db.query(SessionTable).filter(
+                SessionTable.admin_id == admin.admin_id,
+                SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
             ).first()
             
             if session:
                 session.session_id = session_id
                 session.device_uuid = device_uuid
-                session.device_id = device_id
                 session.last_ip_address = ip
                 session.is_login = True
                 session.login_at = now
                 session.logout_at = None
             else:
-                session = AdminSessionTable(
-                    admin_id=admin.admin_id,
+                session = SessionTable(
                     session_id=session_id,
+                    admin_id=admin.admin_id,
                     device_uuid=device_uuid,
-                    device_id=device_id,
+                    device_name=device_name,
+                    device_type=device_type,
+                    platform=platform,
                     last_ip_address=ip,
+                    otp_verified=True,
                     is_login=True,
-                    login_at=now
                 )
                 self.db.add(session)
 
@@ -114,35 +121,26 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
             # Generate tokens
             access_token = self._create_token(
                 token_type="access",
-                expire_min=ENV.ACCESS_EXPIRE,
+                expire_min=ENV.OTP_TOKEN_EXPIRE_MIN,
                 data={
                     "admin_id": admin.admin_id,
-                    "email_address": admin.email,
+                    "email_address": admin.email_address,
                     "role": admin.role,
                     "permissions": permissions,
-                    "device_id": device_id,
-                    "device_uuid": device_uuid
                 }
             )
         
             refresh_token = self._create_token(
                 token_type="refresh",
-                expire_min=ENV.REFRESH_EXPIRE,
+                expire_min=ENV.REFRESH_EXPIRE_MIN,
                 data={
                     "admin_id": admin.admin_id,
-                    "email_address": admin.email,
+                    "email_address": admin.email_address,
                     "role": admin.role,
-                    "permissions": permissions,
-                    "device_id": device_id,
-                    "device_uuid": device_uuid
+                    "permissions": permissions
                 }
             )
-            
-            # Update session with token hashes
-            session.access_token_hash = Hashing.create_hash(access_token)
-            session.refresh_token_hash = Hashing.create_hash(refresh_token)
-            self.db.commit()
-
+                        
             # Update last login
             admin.last_login_at = datetime.now(timezone.utc)
             admin.last_ip_address = ip
@@ -155,9 +153,7 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
                     "data": {
                         "admin_id": admin.admin_id,
                         "access_token": access_token,
-                        "refresh_token": refresh_token,
-                        "device_id": device_id,
-                        "device_uuid": device_uuid
+                        "refresh_token": refresh_token
                     }
                 }
             )
@@ -168,7 +164,7 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
                 httponly=False,
                 secure=False,
                 samesite="lax",
-                max_age=60 * ENV.ACCESS_EXPIRE
+                max_age=60 * ENV.ACCESS_EXPIRE_MIN
             )
             response.set_cookie(
                 key="admin_refresh_token",
@@ -176,7 +172,7 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
                 httponly=False,
                 secure=False,
                 samesite="lax",
-                max_age=60 * ENV.REFRESH_EXPIRE
+                max_age=60 * ENV.REFRESH_EXPIRE_MIN
             )
 
             return response
@@ -195,21 +191,27 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         self
     ) -> GlobalResponse:
         try:
-            access_token = self.request.cookies.get("admin_access_token")
-            refresh_token = self.request.cookies.get("admin_refresh_token")
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            admin: AdminTable = self.request.state.admin
 
-            # 1️⃣ DB session invalidate
-            if access_token:
-                token_hash = Hashing.create_hash(access_token)
 
-                session = self.db.query(AdminSessionTable).filter(
-                    AdminSessionTable.access_token_hash == token_hash
-                ).first()
+            session: SessionTable = self.db.query(SessionTable).filter(
+                SessionTable.admin_id == admin.admin_id,
+                SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
+            ).first()
 
-                if session:
-                    session.logout_at = datetime.now(timezone.utc)
-                    session.is_login = False
-                    self.db.commit()
+            if session:
+                session.logout_at = datetime.now(timezone.utc)
+                session.is_login = False
+                self.db.commit()
 
             # 2️⃣ Response + cookie clear
             response = JSONResponse({
@@ -233,34 +235,28 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         self
     ) -> GlobalResponse:
         try:
-            # print(self.authorization)
-            admin_id: str = self.verify_authorization(self.authorization)
-            # print(admin_id)
-
-            current_admin = self.db.query(AdminTable).filter(
-                AdminTable.admin_id == admin_id
-            ).first()
-
-            if (not current_admin):
-                raise HTTPException(
-                    status_code=401,
-                    detail="Invalid Admin"
-                )
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            admin: AdminTable = self.request.state.admin
 
             return GlobalResponse(
                 success=True,
                 message="Profile retrieved successfully",
                 data={
-                    "admin_id": current_admin.admin_id,
-                    "email": current_admin.email,
-                    "full_name": current_admin.full_name,
-                    "role": current_admin.role,
-                    "permissions": ROLE_PERMISSIONS.get(AdminRole(current_admin.role), []),
-                    "is_active": current_admin.is_active,
-                    "is_super_admin": current_admin.is_super_admin,
-                    "profile_image_url": current_admin.profile_image_url,
-                    "last_login_at": current_admin.last_login_at,
-                    "created_at": current_admin.created_at
+                    "admin_id": admin.admin_id,
+                    "email": admin.email_address,
+                    "full_name": admin.full_name,
+                    "role": admin.role,
+                    "permissions": ROLE_PERMISSIONS.get(AdminRole(admin.role), []),
+                    "is_active": admin.is_active,
+                    "is_super_admin": admin.is_super_admin,
+                    "profile_image_url": admin.profile_image_url,
+                    "last_login_at": admin.last_login_at,
+                    "created_at": admin.created_at
                 }
             )
 
@@ -276,9 +272,13 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         payload: AdminRefreshTokenRequest
     ) -> GlobalResponse:
         try:
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
             refresh_token = payload.refresh_token
-            device_id = payload.device_id
-            device_uuid = payload.device_uuid
 
             if not refresh_token:
                 raise HTTPException(status_code=400, detail="Refresh token is required")
@@ -497,7 +497,7 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
         self,
         page: int,
         limit: int,
-        role: Optional[AdminRoleEnum] = None,
+        role: Optional[AdminRole] = None,
         is_active: Optional[bool] = None,
         search: Optional[str] = None,
     ) -> GlobalResponse:
@@ -724,13 +724,14 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
 
     def get_user_details(self, user_id: str) -> GlobalResponse:
         try:
-            user = self.db.query(AccountTable).filter(
-                AccountTable.user_id == user_id
+            user: AccountTable = self.db.query(AccountTable).filter(
+                AccountTable.account_id == user_id
             ).first()
 
             if not user:
                 raise HTTPException(status_code=404, detail="User not found")
-            
+
+            user_profile: UserProfileTable = user.user_profile
             wallet: WalletTable = user.wallet
             settings: SettingsTable = user.settings
             user_kyc: KYCTable = user.user_kyc
@@ -746,25 +747,25 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
                 message="User details retrieved successfully",
                 data={
                     "user": {
-                        "user_id": user.user_id,
-                        "full_name": user.full_name,
+                        "user_id": user.account_id,
+                        "full_name": user_profile.full_name,
                         "email": user.email_address,
                         "phone": phone,
-                        "profile_image_url": user.profile_image_url,
-                        "phone_verified": user.phone_verified,
-                        "email_verified": user.email_verified,
+                        "profile_image_url": user_profile.profile_image_url,
+                        "phone_verified": True,
+                        "email_verified": True,
                         "created_at": user.created_at,
                         "updated_at": user.updated_at
                     },
                     "wallet": {
-                        "user_id": wallet.user_id if wallet else None,
-                        "balance": wallet.balance if wallet else 0,
+                        "user_id": wallet.account_id if wallet else None,
+                        "balance": wallet.available_balance if wallet else 0,
                         "currency": wallet.currency if wallet else "BDT",
                         "last_updated": wallet.last_updated if wallet else None
                     },
                     "settings": {
                         "allow_notifications": settings.allow_notifications if settings else True,
-                        "dark_mode": settings.dark_mode if settings else False,
+                        "dark_mode": settings.theme if settings else False,
                         "language": settings.language if settings else "en",
                         "account_locked": settings.account_locked if settings else False,
                         "kyc_status": user_kyc.kyc_status if user_kyc else "pending",

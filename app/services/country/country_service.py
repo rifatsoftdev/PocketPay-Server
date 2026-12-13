@@ -2,7 +2,7 @@ from fastapi import HTTPException, Request, status, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String
-from app.models import CountryTable, AdminTable, AdminSessionTable
+from app.models import CountryTable, AdminTable
 from app.enums import ActivityStatus, NotificationType
 from app.schema import CountryOut, NewCountryRequest, GlobalResponse, DisableCountryRequest
 from app.services.auth.token_service import TokenGenerators

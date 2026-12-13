@@ -1,18 +1,10 @@
 from sqlalchemy import Column, String, Integer, DateTime, Boolean, Enum
 from sqlalchemy.orm import relationship
-from enum import Enum as PyEnum
 
 from app.core.database import Base
-from app.utils.helpers import utcnow
+from app.utils import utcnow
+from admin.enums import AdminRole
 
-
-
-
-
-class AdminRole(str, PyEnum):
-    SUPER_ADMIN = "super_admin"
-    MODERATOR = "moderator"
-    VIEWER = "viewer"
 
 
 class AdminPermissions:
@@ -116,8 +108,6 @@ ROLE_PERMISSIONS = {
 class AdminTable(Base):
     __tablename__ = "admin_list"
 
-    id = Column(Integer, autoincrement=True, index=True)
-
     admin_id = Column(
         String,
         primary_key=True,
@@ -125,7 +115,7 @@ class AdminTable(Base):
         nullable=False
     )
     
-    email = Column(String, unique=True, index=True, nullable=False)
+    email_address = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
     
     full_name = Column(String, nullable=False)
@@ -148,8 +138,8 @@ class AdminTable(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
 
     # Relationships
-    login_sessions = relationship(
-        "AdminSessionTable",
+    sessions = relationship(
+        "SessionTable",
         back_populates="admin",
         cascade="all, delete-orphan"
     )

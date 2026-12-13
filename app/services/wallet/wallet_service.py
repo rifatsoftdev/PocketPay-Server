@@ -37,56 +37,27 @@ class WalletService:
         self,
         db: Session,
         background_tasks: BackgroundTasks,
-        request: Request,
-        authorization: str
+        request: Request
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
 
-    def __get_balance(self, user_id: str) -> BalanceData:
-        try:
-            wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == user_id
-            ).first()
-            
-            return BalanceData(
-                wallet.balance,
-                wallet.currency,
-                wallet.last_updated
-            )
-        
-        except HTTPException:
-            self.db.rollback()
-            raise
-
-        except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=String.SERVER_ERROR
-            )
-    
     def get_balance(self) -> GlobalResponse:
-        access_token = Helpers.authorization(self.authorization)
+        user_agent: str = self.request.headers.get("User-Agent")
+        device_uuid: str = self.request.headers.get("X-Device-UUID")
+        device_name: str = self.request.headers.get("X-Device-Name")
+        device_type: str = self.request.headers.get("X-Device-Type")
+        platform: str = self.request.headers.get("X-Platform")
+        user: AccountTable = self.request.state.user
 
-        # verify user
-        userVerificationService = UserVerificationService(
-            db=self.db,
-            background_tasks=self.background_tasks,
-            request=self.request,
-            authorization=self.authorization
-        )
-
-        user_id: str = userVerificationService.verify_access_token(access_token=access_token)   
-        wallet: BalanceData = self.__get_balance(user_id)
+        wallet: WalletTable = user.wallet
 
         return GlobalResponse(
             success=True,
             message="Balance retrieved successfully",
             data={
-                "balance": wallet.balance,
+                "balance": wallet.available_balance,
                 "currency": wallet.currency,
                 "last_updated": wallet.last_updated.isoformat() if wallet.last_updated else None
             }

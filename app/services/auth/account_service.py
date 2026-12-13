@@ -4,13 +4,14 @@ import uuid
 
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from typing import List
 
 from app.constants import AnsiColor, String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
 from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable
 from app.schema import (
     GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
-    LogoutRequest, LogoutAllRequest, FCMTokenRequest, AccessTokenRequest, LoginVerificationRequest
+    FCMTokenRequest, AccessTokenRequest, LoginVerificationRequest
 )
 from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
 from app.dependencies.email_serivce import EmailSent
@@ -32,14 +33,12 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         OTPService.__init__(
             self,
             db=db,
             background_tasks=background_tasks,
             request=request,
-            authorization=authorization
         )
         UserRepository.__init__(self, db)
         TokenGenerators.__init__(self, db)
@@ -108,7 +107,12 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             phone_number = payload.phone_number
             country_code = payload.country_code
             user_password: str = payload.user_password
-            device_uuid = payload.device_uuid
+
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
 
             user: AccountTable = self.check_user_already_exists(
                 email=email_address,
@@ -162,9 +166,9 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                     "account_id": user.account_id,
                     "email_address": user.email_address,
                     "device_uuid": device_uuid,
-                    "device_name": payload.device_name,
-                    "device_type": payload.device_type,
-                    "platform": payload.platform,
+                    "device_name": device_name,
+                    "device_type": device_type,
+                    "platform": platform,
                     "method": OTPMethod.EMAIL.value,
                     "purpose": OTPPurpose.LOGIN.value,
                     "nonce": nonce,
@@ -264,7 +268,6 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             session_id = str(uuid.uuid4())
 
             token_claims = {
-                "user_id": user.account_id,
                 "account_id": user.account_id,
                 "session_id": session_id,
                 "email_address": user.email_address,
@@ -273,12 +276,12 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             access_token = self._create_token(
                 data=token_claims,
                 token_type="access",
-                expire_min=ENV.ACCESS_EXPIRE
+                expire_min=ENV.ACCESS_EXPIRE_MIN
             )
             refresh_token = self._create_token(
                 data=token_claims,
                 token_type="refresh",
-                expire_day=ENV.REFRESH_EXPIRE
+                expire_day=ENV.REFRESH_EXPIRE_MIN
             )
 
             session = SessionTable(
@@ -302,11 +305,11 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                 success=True,
                 message="OTP verified successfully",
                 data={
-                    "user_id": user.account_id,
+                    "account_id": user.account_id,
                     "access_token": access_token,
                     "refresh_token": refresh_token,
                     "token_type": "bearer",
-                    "expires_in": ENV.ACCESS_EXPIRE,
+                    "expires_in": ENV.ACCESS_EXPIRE_MIN,
                     "email_address": user.email_address,
                     "phone_number": f"{user.country_code or ''}{user.phone_number or ''}",
                 }
@@ -320,25 +323,14 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def logout(
-        self, 
-        payload: LogoutRequest
-    ) -> GlobalResponse:
+    def logout(self) -> GlobalResponse:
         try:
-            # print(f"Logout attempt: {request}")
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            device_id: str = payload.device_id
-            device_uuid: str = payload.device_uuid
-
-            user_verification_service = UserVerificationService(self.db)
-
-            user: AccountTable = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                device_id=device_id,
-                device_uuid=device_uuid
-            )
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
 
             # Request info
             # ip:str = request.client.host
@@ -349,9 +341,11 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             # cookies:dict = request.cookies
 
             session = self.db.query(SessionTable).filter(
-                SessionTable.user_id == user_id,
-                SessionTable.device_id == device_id,
+                SessionTable.account_id == user.account_id,
                 SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
                 SessionTable.is_login == True
             ).first()
 
@@ -379,38 +373,21 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def logout_all(self, payload: LogoutAllRequest):
+    def logout_all(self):
         try:
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
 
-            user_verification_service = UserVerificationService(
-                db=self.db,
-                background_tasks=self.background_tasks,
-                request=self.request,
-                authorization=self.authorization
-            )
-
-            user = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                android_id=android_id,
-                android_uuid=android_uuid
-            )
-
-            sessions = self.db.query(SessionTable).filter(
-                SessionTable.user_id == user_id,
-                SessionTable.is_login == True
-            ).all()
+            sessions: List[SessionTable] = user.sessions
 
             for session in sessions:
                 session.is_login = False
                 session.fcm_token = None
-                session.access_token_hash = None
-                session.refresh_token_hash = None
-                session.logout_at = Helpers.utc6dhaka()
+                session.logout_at = TimezoneHelpers.utcnow()
 
             self.db.commit()
 
@@ -429,28 +406,39 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
     def get_new_access_token(self, payload: AccessTokenRequest) -> GlobalResponse:
         try:
-            # get data
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
             refresh_token = payload.refresh_token
-            user_id = payload.user_id
-            android_id = payload.device_id
-            android_uuid = payload.device_uuid
 
-            session = self.db.query(SessionTable).filter(
-                SessionTable.device_id == android_id,
-                SessionTable.device_uuid == android_uuid
+            session: SessionTable = self.db.query(SessionTable).filter(
+                SessionTable.account_id == user.account_id,
+                SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
             ).first()
 
             if (not session):
-                raise HTTPException(status_code=404, detail=String.SESSION_NOT_FOUND)
+                raise HTTPException(
+                    status_code=404,
+                    detail=String.SESSION_NOT_FOUND
+                )
 
             if (not session.is_login or not session.otp_verified):
                 raise HTTPException(status_code=401, detail=String.USER_NOT_LOGIN)
 
-            payload = self._decode_token(refresh_token)
+            payload: dict = self._decode_token(refresh_token)
 
             # check token if expired payload is Null
             if payload == None:
-                raise HTTPException(status_code=401, detail="Refresh token expired")
+                raise HTTPException(
+                    status_code=401,
+                    detail="Refresh token expired"
+                )
             
             # check token type
             if payload.get("type") != "refresh":
@@ -465,14 +453,6 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                     "android_uuid": payload.get("android_uuid")
                 }
             )
-
-            # update session
-            session = self.db.query(SessionTable).filter(SessionTable.user_id == payload.get("user_id")).first()
-
-            if session:
-                session.access_token_hash = Hashing.create_hash(access_token)
-                self.db.commit()
-                self.db.refresh(session)
 
             return GlobalResponse(
                 success=True,
@@ -492,50 +472,33 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
     
     def receive_fcm_token(self, payload: FCMTokenRequest) -> GlobalResponse:
         try:
-            # print(f"FCM token received: {request}")
-
-            # get data
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
             fcm_token: str = payload.fcm_token
             
-            # verify user
-            user_verification_service = UserVerificationService(
-                db=self.db,
-                background_tasks=self.background_tasks,
-                request=self.request,
-                authorization=self.authorization
-            )
-
-            user = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                device_id=android_id,
-                device_uuid=android_uuid
-            )
-
+            
             # find db
-            existing = self.db.query(SessionTable).filter(
-                SessionTable.user_id==user_id,
-                SessionTable.device_id==android_id,
-                SessionTable.device_uuid==android_uuid,
-                SessionTable.is_login==True
+            existing: SessionTable = self.db.query(SessionTable).filter(
+                SessionTable.account_id == user.account_id,
+                SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
             ).first()
             
-            if existing:
-                existing.fcm_token = fcm_token
-                self.db.commit()
-                self.db.refresh(existing)
-            else:
-                session = SessionTable(
-                    user_id=user_id,
-                    fcm_token=fcm_token
+            if (not existing):
+                raise HTTPException(
+                    status_code=404,
+                    detail=String.SESSION_NOT_FOUND
                 )
-                self.db.add(session)
-                self.db.commit()
-                self.db.refresh(session)
+            
+            existing.fcm_token = fcm_token
+            self.db.commit()
+            self.db.refresh(existing)
             
             return GlobalResponse(
                 success=True,
@@ -553,44 +516,39 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
     def delete_account(self, payload: DeleteAccountRequest):
         try:
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
             user_password: str = payload.user_password
             reason: str = payload.reason
 
             # Request info
             ip: str = self.request.client.host
 
-            user_verification_service = UserVerificationService(self.db)
-
-            user = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                android_id=android_id,
-                android_uuid=android_uuid
-            )
 
             # check existing delete request
             existing_request = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.user_id == user.user_id,
+                DeletedUserTable.account_id == user.account_id,
                 DeletedUserTable.is_processed == False
             ).first()
+
             if existing_request:
                 raise HTTPException(status_code=409, detail="Delete request already submitted")
 
             # schedule deletion (not immediate)
-            scheduled_delete_at = Helpers.utc6dhaka() + timedelta(days=7)
+            scheduled_delete_at = TimezoneHelpers.utcnow() + timedelta(days=7)
 
             delete_record = DeletedUserTable(
-                user_id=user.user_id,
+                user_id=user.account_id,
                 full_name=user.full_name,
                 email_address=user.email_address,
                 country_code=user.country_code,
                 phone_number=user.phone_number,
                 reason=reason,
-                requested_at=Helpers.utc6dhaka(),
+                requested_at=TimezoneHelpers.utcnow(),
                 scheduled_delete_at=scheduled_delete_at,
                 is_processed=False
             )
@@ -602,20 +560,11 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                 settings.account_locked = True
 
             # logout all sessions
-            sessions = self.db.query(SessionTable).filter(
-                SessionTable.user_id == user.user_id,
-                SessionTable.is_login == True
-            ).all()
-            for session in sessions:
-                session.is_login = False
-                session.access_token_hash = None
-                session.refresh_token_hash = None
-                session.fcm_token = None
-                session.logout_at = Helpers.utc6dhaka()
+            self.logout_all()
 
             # user Notification
             new_notification = NotificationTable(
-                target_id=user.user_id,
+                target_id=user.account_id,
                 type=NotificationType.ALERT,
                 title="Delete Account Requested",
                 body=f"We received a delete account request from IP {ip}. Your account will be removed after review."
@@ -630,7 +579,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
             notificationServices.send_notification(
                 data=NotificationData(
-                    target_id=user.user_id,
+                    target_id=user.account_id,
                     type=NotificationType.ALERT,
                     title="Delete Account Requested",
                     template="admin.custom",
@@ -663,58 +612,58 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def cancel_delete_account(self, payload: CancelDeleteAccountRequest) -> GlobalResponse:
-        try:
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
-            user_password: str = payload.user_password
+    # def cancel_delete_account(self, payload: CancelDeleteAccountRequest) -> GlobalResponse:
+    #     try:
+    #         user_id: str = payload.user_id
+    #         access_token: str = payload.access_token
+    #         android_id: str = payload.device_id
+    #         android_uuid: str = payload.device_uuid
+    #         user_password: str = payload.user_password
 
-            user_verification_service = UserVerificationService(self.db)
+    #         user_verification_service = UserVerificationService(self.db)
 
-            user = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                android_id=android_id,
-                android_uuid=android_uuid
-            )
+    #         user = user_verification_service.verify_user(
+    #             user_id=user_id,
+    #             access_token=access_token,
+    #             android_id=android_id,
+    #             android_uuid=android_uuid
+    #         )
 
-            delete_request = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.user_id == user_id,
-                DeletedUserTable.is_processed == False
-            ).first()
+    #         delete_request = self.db.query(DeletedUserTable).filter(
+    #             DeletedUserTable.user_id == user_id,
+    #             DeletedUserTable.is_processed == False
+    #         ).first()
 
-            if not delete_request:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Delete request not found"
-                )
+    #         if not delete_request:
+    #             raise HTTPException(
+    #                 status_code=404,
+    #                 detail="Delete request not found"
+    #             )
 
-            self.db.delete(delete_request)
+    #         self.db.delete(delete_request)
 
-            settings = self.db.query(SettingsTable).filter(
-                SettingsTable.user_id == user_id
-            ).first()
+    #         settings = self.db.query(SettingsTable).filter(
+    #             SettingsTable.user_id == user_id
+    #         ).first()
 
-            if settings:
-                settings.account_locked = False
+    #         if settings:
+    #             settings.account_locked = False
 
-            self.db.commit()
+    #         self.db.commit()
 
-            return GlobalResponse(
-                success=True,
-                message="Delete request cancelled successfully",
-                data={}
-            )
+    #         return GlobalResponse(
+    #             success=True,
+    #             message="Delete request cancelled successfully",
+    #             data={}
+    #         )
 
-        except HTTPException:
-            raise
+    #     except HTTPException:
+    #         raise
 
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+    #     except Exception as e:
+    #         self.db.rollback()
+    #         print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+    #         raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
 
 

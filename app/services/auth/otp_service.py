@@ -16,13 +16,11 @@ class OTPService(TokenGenerators):
         self,
         db: Session,
         background_tasks: BackgroundTasks,
-        request: Request,
-        authorization: str
+        request: Request
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
 
     @staticmethod
     def _enum_value(value) -> str:
@@ -110,8 +108,6 @@ class OTPService(TokenGenerators):
             method = self._enum_value(payload.method)
             purpose = self._enum_value(payload.purpose)
             otp_token = payload.otp_token
-            device_id = payload.device_id
-            device_uuid = payload.device_uuid
 
             token_payload = self._decode_otp_request_token(otp_token)
             self._validate_otp_request(token_payload, method, purpose, device_id, device_uuid)

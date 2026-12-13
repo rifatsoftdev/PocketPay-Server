@@ -55,8 +55,14 @@ async def list_users(
     search: Optional[str] = None,
     kyc_status: Optional[str] = None,
     is_active: Optional[bool] = None,
-    sort_by: Optional[str] = Query("created_at", regex="^(created_at|full_name|wallet_balance)$"),
-    sort_order: Optional[str] = Query("desc", regex="^(asc|desc)$")
+    sort_by: Optional[str] = Query(
+        "created_at",
+        pattern="^(created_at|full_name|wallet_balance)$"
+    ),
+    sort_order: Optional[str] = Query(
+        "desc",
+        pattern="^(asc|desc)$"
+    )
 ):
     
     adminAccessServices = AdminAccessServices(
@@ -309,7 +315,10 @@ async def list_delete_account_requests(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     search: Optional[str] = None,
-    status: Optional[str] = Query("pending", regex="^(pending|processed|all)$")
+    status: Optional[str] = Query(
+        "pending",
+        pattern="^(pending|processed|all)$"
+    )
 ):
     adminAccessServices = AdminAccessServices(
         db=db,

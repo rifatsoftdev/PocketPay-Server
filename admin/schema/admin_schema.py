@@ -1,15 +1,8 @@
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional, List
 from datetime import datetime
-from enum import Enum
 from app.enums.notification_enum import NotificationType
-
-
-# Enums
-class AdminRoleEnum(str, Enum):
-    SUPER_ADMIN = "super_admin"
-    MODERATOR = "moderator"
-    VIEWER = "viewer"
+from admin.enums import AdminRole
 
 
 # ============================================================================
@@ -21,34 +14,24 @@ class AdminCreateRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, description="Minimum 8 characters")
     full_name: str = Field(..., min_length=2, max_length=100)
-    role: AdminRoleEnum = AdminRoleEnum.VIEWER
+    role: AdminRole = AdminRole.VIEWER
     profile_image_url: Optional[str] = None
 
 
 class AdminLoginRequest(BaseModel):
-    email: EmailStr
-    password: str
-    device_id: Optional[str] = None
-    device_uuid: Optional[str] = None
+    email_address: EmailStr
+    admin_password: str
 
-
-class AdminLogoutRequest(BaseModel):
-    admin_id: str
-    access_token: str
-    device_id: Optional[str] = None
-    device_uuid: Optional[str] = None
 
 
 class AdminRefreshTokenRequest(BaseModel):
     refresh_token: str
-    device_id: Optional[str] = None
-    device_uuid: Optional[str] = None
 
 
 class AdminUpdateRequest(BaseModel):
     """Request schema for updating admin details"""
     full_name: Optional[str] = Field(None, min_length=2, max_length=100)
-    role: Optional[AdminRoleEnum] = None
+    role: Optional[AdminRole] = None
     is_active: Optional[bool] = None
     profile_image_url: Optional[str] = None
 
@@ -84,7 +67,7 @@ class AdminFilterRequest(BaseModel):
     """Request schema for filtering admin list"""
     search: Optional[str] = None
     email: Optional[str] = None
-    role: Optional[AdminRoleEnum] = None
+    role: Optional[AdminRole] = None
     is_active: Optional[bool] = None
     created_from: Optional[datetime] = None
     created_to: Optional[datetime] = None
@@ -163,7 +146,7 @@ class AdminResponse(BaseModel):
     last_login_at: Optional[datetime]
     created_at: datetime
 
-    class Config:
+    class ConfigDict:
         from_attributes = True
 
 
@@ -211,7 +194,7 @@ class UserListItem(BaseModel):
     wallet_currency: str
     created_at: datetime
 
-    class Config:
+    class ConfigDict:
         from_attributes = True
 
 
@@ -238,7 +221,7 @@ class UserDetailResponse(BaseModel):
     transactions: List[dict]
     notifications: List[dict]
 
-    class Config:
+    class ConfigDict:
         from_attributes = True
 
 
@@ -253,7 +236,7 @@ class TransactionListItem(BaseModel):
     description: Optional[str]
     created_at: datetime
 
-    class Config:
+    class ConfigDict:
         from_attributes = True
 
 
@@ -266,7 +249,7 @@ class WalletResponse(BaseModel):
     currency: str
     last_updated: datetime
 
-    class Config:
+    class ConfigDict:
         from_attributes = True
 
 
@@ -312,7 +295,7 @@ class AdminListItem(BaseModel):
     last_login_at: Optional[datetime]
     created_at: datetime
 
-    class Config:
+    class ConfigDict:
         from_attributes = True
 
 

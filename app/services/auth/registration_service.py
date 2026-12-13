@@ -56,8 +56,12 @@ class RegistrationService(WalletService, UserRepository):
     ) -> GlobalResponse:
         """Register a user and apply referral/welcome rewards."""
         try:
-            # Helpers.print_payload(payload)
-            # ip: str = self.request.client.host
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
             
             country: CountryTable = self.db.query(CountryTable).filter(
                 CountryTable.country_code == payload.country_code
@@ -95,10 +99,10 @@ class RegistrationService(WalletService, UserRepository):
                 "password_hash": Hashing.create_hash(payload.user_password),
                 "referral_account": payload.referral_account or None,
 
-                "device_uuid": payload.device_uuid,
-                "device_name": payload.device_name,
-                "device_type": payload.device_type,
-                "platform": payload.platform,
+                "device_uuid": device_uuid,
+                "device_name": device_name,
+                "device_type": device_type,
+                "platform": platform,
 
                 "email_verified": "false",
                 "phone_verified": "false"
@@ -169,6 +173,13 @@ class RegistrationService(WalletService, UserRepository):
         payload: PhoneEmailVeryfication
     ):
         try:
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            
             redis_key = f"registration:{payload.registration_id}"
 
             registration_data = await redis_manager.get(redis_key)

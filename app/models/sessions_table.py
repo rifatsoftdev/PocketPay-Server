@@ -16,7 +16,13 @@ class SessionTable(Base):
     account_id = Column(
         String,
         ForeignKey("user_account.account_id"),
-        nullable=False,
+        nullable=True,
+        index=True
+    )
+    admin_id = Column(
+        String,
+        ForeignKey("admin_list.admin_id"),
+        nullable=True,
         index=True
     )
 
@@ -41,5 +47,10 @@ class SessionTable(Base):
     # Relationship with AccountTable
     user_account = relationship(
         "AccountTable",
+        back_populates="sessions"
+    )
+
+    admin = relationship(
+        "AdminTable",
         back_populates="sessions"
     )

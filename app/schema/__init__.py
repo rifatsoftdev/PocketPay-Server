@@ -1,7 +1,7 @@
 from app.schema.auth_schemas import (
     LoginRequest, RegisterRequest, AccessTokenRequest, FCMTokenRequest,
-    GoogleLoginRequest,  LogoutAllRequest, DeleteAccountRequest,
-    LogoutRequest, ForgetPasswordRequest, ResetPasswordRequest,
+    GoogleLoginRequest, DeleteAccountRequest,
+    ForgetPasswordRequest, ResetPasswordRequest,
     CancelDeleteAccountRequest, ChangePasswordRequest, LinkGoogleAccountRequest,
     PhoneEmailVeryfication, LoginVerificationRequest
 )

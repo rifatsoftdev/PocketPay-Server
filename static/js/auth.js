@@ -37,13 +37,17 @@ class AuthService {
 
             const response = await fetch(`/admin/login`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Device-UUID": deviceUuid,
+                    "X-Device-Name": navigator.userAgent,
+                    "X-Device-Type": "web",
+                    "X-Platform": navigator.platform
+                },
                 credentials: "include",
                 body: JSON.stringify({
-                    email: normalizedEmail,
-                    password,
-                    device_id: deviceId,
-                    device_uuid: deviceUuid
+                    email_address: normalizedEmail,
+                    admin_password: password
                 })
             });
 

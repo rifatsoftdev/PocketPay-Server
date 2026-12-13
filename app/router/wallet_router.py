@@ -23,14 +23,12 @@ async def get_balance(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
     """Get user wallet balance."""
     walletService = WalletService(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return walletService.get_balance()
@@ -45,15 +43,13 @@ async def send_money(
     payload: SendMoneyRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    authorization: str = Header(None)
+    db: Session = Depends(get_db)
 ):
     """Send money to another user."""
     wallet_service = WalletService(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return wallet_service.send_money(payload=payload)
@@ -68,14 +64,12 @@ async def transaction_details(
     transaction_id: str,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    authorization: str = Header(None)
+    db: Session = Depends(get_db)
 ):
     historyServices = HistoryServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return historyServices.transaction_details(transaction_id=transaction_id)

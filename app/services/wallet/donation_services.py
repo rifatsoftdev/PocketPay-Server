@@ -5,7 +5,7 @@ from decimal import Decimal
 from app.constants import AnsiColor, String
 from app.schema import GlobalResponse, DonationOut, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
 from app.enums import ActivityStatus, PaymentMethods, NotificationType, TransactionDirection, TransactionStatus, TransactionType
-from app.models import TransactionTable, WalletTable, DonationTable, AdminTable, UserTable
+from app.models import TransactionTable, WalletTable, DonationTable, AdminTable
 from app.services.auth.token_service import TokenGenerators
 from app.utils import Generators, Helpers
 
@@ -21,12 +21,10 @@ class DonationServices(WalletService, TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
 
     def _verify_admin_request(self):
         access_token = Helpers.authorization(self.authorization)
@@ -66,14 +64,16 @@ class DonationServices(WalletService, TokenGenerators):
 
     def make_donation(self, payload: DonationsRequest) -> GlobalResponse:
         try:
-            user_verification_service = UserVerificationService(self.db)
-            user: UserTable = user_verification_service.verify_user(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                device_id=payload.device_id,
-                device_uuid=payload.device_uuid,
-                password=payload.user_password
-            )
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+
+            settings: SettingsTable = user.settings
+            user_profile: UserProfileTable = user.user_profile
+            user_kyc: KYCTable = user.user_kyc
 
             organization = self.db.query(DonationTable).filter(
                 DonationTable.organization_id == payload.organization_id,
@@ -235,7 +235,10 @@ class DonationServices(WalletService, TokenGenerators):
             self.db.commit()
             message = "Organization removed successfully" if new_status == ActivityStatus.INACTIVE else "Removal request submitted"
             return GlobalResponse(success=True, message=message, data={})
-        except HTTPException: raise
+        
+        except HTTPException:
+            raise
+        
         except Exception as e:
             self.db.rollback()
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)

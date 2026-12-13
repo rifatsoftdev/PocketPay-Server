@@ -2,7 +2,7 @@ from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey
 from sqlalchemy.orm import relationship, synonym
 
 from app.core.database import Base
-from app.utils.helpers import utcnow
+from app.utils import utcnow
 
 
 class AdminSessionTable(Base):

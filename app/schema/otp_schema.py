@@ -7,18 +7,11 @@ class OTPRequest(BaseModel):
 
     method: OTPMethod
     purpose: OTPPurpose
-    
-    device_id: str
-    device_uuid: str
 
 
 class VerifyOTPRequest(BaseModel):
     otp_token: str = Field(min_length=32)
-
     otp: str = Field(min_length=4, max_length=10)
 
     method: OTPMethod
     purpose: OTPPurpose
-
-    device_id: str
-    device_uuid: str

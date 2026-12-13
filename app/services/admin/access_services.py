@@ -23,6 +23,7 @@ from app.services.auth.user_verification import UserVerificationService
 from app.services.notification.noticication_services import NotificationData, NotificationServices
 from app.schema.auth_schemas import DeleteAccountRequest
 from app.services.auth.user_verification import UserVerificationService
+from app.models import AccountTable, UserProfileTable, DeletedUserTable
 
 
 today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -44,7 +45,7 @@ class AdminAccessServices(UserVerificationService):
     def get_dashboard_stats(self) -> GlobalResponse:
         try:
             # Basic counts
-            total_users = self.db.query(DeletedUserTable).count()
+            total_users = self.db.query(AccountTable).count()
 
             active_users = self.db.query(SettingsTable).filter(
                 SettingsTable.account_locked == False
@@ -74,7 +75,7 @@ class AdminAccessServices(UserVerificationService):
 
 
             # Wallet balance
-            total_wallets_balance = self.db.query(func.sum(WalletTable.balance)).scalar() or 0
+            total_wallets_balance = self.db.query(func.sum(WalletTable.available_balance)).scalar() or 0
             
             amount_today = self.db.query(func.sum(TransactionTable.amount)).filter(
                 TransactionTable.created_at >= today_start
@@ -117,7 +118,7 @@ class AdminAccessServices(UserVerificationService):
                     ],
                     "recent_users": [
                         {
-                            "user_id": user.user_id,
+                            "user_id": user.account_id,
                             "full_name": user.full_name,
                             "email": user.email_address,
                             "phone": user.country_code+user.phone_number if (user.country_code and user.phone_number) else "None",
@@ -145,17 +146,28 @@ class AdminAccessServices(UserVerificationService):
         sort_order: str = "desc"
     ) -> GlobalResponse:
         try:
-            # Build query with joins
-            query = self.db.query(DeletedUserTable).join(SettingsTable).join(WalletTable).outerjoin(KYCTable)
+            query = (
+                self.db.query(
+                    AccountTable,
+                    UserProfileTable,
+                    SettingsTable,
+                    WalletTable,
+                    KYCTable,
+                )
+                .join(AccountTable.user_profile)
+                .join(AccountTable.settings)
+                .join(AccountTable.wallet)
+                .outerjoin(AccountTable.user_kyc)
+            )
             
             # Apply filters
             if search:
                 query = query.filter(
                     or_(
-                        DeletedUserTable.full_name.ilike(f"%{search}%"),
-                        DeletedUserTable.email_address.ilike(f"%{search}%"),
-                        DeletedUserTable.phone_number.ilike(f"%{search}%"),
-                        DeletedUserTable.user_id.ilike(f"%{search}%")
+                        UserProfileTable.full_name.ilike(f"%{search}%"),
+                        AccountTable.email_address.ilike(f"%{search}%"),
+                        AccountTable.phone_number.ilike(f"%{search}%"),
+                        AccountTable.account_id.ilike(f"%{search}%"),
                     )
                 )
             if kyc_status:
@@ -169,11 +181,13 @@ class AdminAccessServices(UserVerificationService):
             
             # Apply sorting
             if sort_by == "created_at":
-                sort_column = DeletedUserTable.created_at
+                sort_column = AccountTable.created_at
             elif sort_by == "full_name":
-                sort_column = DeletedUserTable.full_name
+                sort_column = UserProfileTable.full_name
             elif sort_by == "wallet_balance":
-                sort_column = WalletTable.balance
+                sort_column = WalletTable.available_balance
+            else:
+                raise HTTPException(status_code=400, detail="Invalid sort field")
             
             if sort_order == "desc":
                 query = query.order_by(desc(sort_column))
@@ -186,29 +200,28 @@ class AdminAccessServices(UserVerificationService):
             
             # Format response
             user_list = []
-            for user in users:
-                wallet = self.db.query(WalletTable).filter(WalletTable.user_id == user.user_id).first()
-                settings = self.db.query(SettingsTable).filter(SettingsTable.user_id == user.user_id).first()
-                kyc = self.db.query(KYCTable).filter(KYCTable.user_id == user.user_id).first()
 
+            for user, profile, settings, wallet, kyc in users:
                 phone = (
-                    f"{user.country_code or ''}{user.phone_number}"
+                    f"{user.country_code or ''}{user.phone_number or ''}"
                     if user.phone_number
                     else None
                 )
 
                 user_list.append({
-                    "user_id": user.user_id,
-                    "full_name": user.full_name,
+                    "user_id": user.account_id,
+                    "full_name": profile.full_name,
                     "email": user.email_address,
                     "phone": phone,
-                    "profile_image_url": user.profile_image_url,
-                    "phone_verified": user.phone_verified,
-                    "email_verified": user.email_verified,
-                    "kyc_status": kyc.kyc_status if kyc else "pending",
-                    "is_active": not settings.account_locked if settings else False,
-                    "wallet_balance": float(wallet.balance) if wallet else 0,
-                    "wallet_currency": wallet.currency if wallet else "BDT",
+                    "profile_image_url": profile.profile_image_url,
+                    "kyc_status": (
+                        kyc.kyc_status.value
+                        if kyc and kyc.kyc_status
+                        else "pending"
+                    ),
+                    "is_active": not settings.account_locked,
+                    "wallet_balance": float(wallet.available_balance),
+                    "wallet_currency": wallet.currency,
                     "created_at": user.created_at
                 })
             
@@ -438,41 +451,51 @@ class AdminAccessServices(UserVerificationService):
         max_balance: Optional[float] = None
     ) -> GlobalResponse:
         try:
-            # Join query for wallets with users
-            query = self.db.query(WalletTable).join(DeletedUserTable)
+            query = (
+                self.db.query(WalletTable, AccountTable, UserProfileTable)
+                .join(WalletTable.user_account)
+                .join(AccountTable.user_profile)
+            )
             
             # Apply filters
             if search:
                 query = query.filter(
                     or_(
-                        DeletedUserTable.full_name.ilike(f"%{search}%"),
-                        DeletedUserTable.email_address.ilike(f"%{search}%"),
-                        DeletedUserTable.phone_number.ilike(f"%{search}%"),
-                        WalletTable.user_id.ilike(f"%{search}%")
+                        UserProfileTable.full_name.ilike(f"%{search}%"),
+                        AccountTable.email_address.ilike(f"%{search}%"),
+                        AccountTable.phone_number.ilike(f"%{search}%"),
+                        (
+                            AccountTable.country_code + AccountTable.phone_number
+                        ).ilike(f"%{search}%"),
+                        AccountTable.account_id.ilike(f"%{search}%"),
                     )
                 )
             if min_balance is not None:
-                query = query.filter(WalletTable.balance >= min_balance)
+                query = query.filter(WalletTable.available_balance >= min_balance)
             if max_balance is not None:
-                query = query.filter(WalletTable.balance <= max_balance)
+                query = query.filter(WalletTable.available_balance <= max_balance)
             
             # Get total count
             total = query.count()
             
             # Apply pagination
             offset = (page - 1) * limit
-            wallets = query.order_by(desc(WalletTable.last_updated)).offset(offset).limit(limit).all()
+            wallets = (
+                query.order_by(desc(WalletTable.last_updated))
+                .offset(offset)
+                .limit(limit)
+                .all()
+            )
             
             # Format response
             wallet_list = []
-            for wallet in wallets:
-                user = self.db.query(DeletedUserTable).filter(DeletedUserTable.user_id == wallet.user_id).first()
+            for wallet, account, profile in wallets:
                 wallet_list.append({
-                    "user_id": wallet.user_id,
-                    "full_name": user.full_name if user else "Unknown",
-                    "email": user.email_address if user else "Unknown",
-                    "phone": user.phone_number if user else "Unknown",
-                    "balance": float(wallet.balance),
+                    "user_id": account.account_id,
+                    "full_name": profile.full_name,
+                    "email": account.email_address,
+                    "phone": f"{account.country_code}{account.phone_number}",
+                    "balance": float(wallet.available_balance),
                     "currency": wallet.currency,
                     "last_updated": wallet.last_updated.isoformat() if wallet.last_updated else None
                 })
@@ -572,7 +595,7 @@ class AdminAccessServices(UserVerificationService):
     def update_kyc_request(self, payload: KYCUpdateRequest) -> GlobalResponse:
         try:
             kyc_record: KYCTable = self.db.query(KYCTable).filter(
-                KYCTable.user_id == payload.user_id
+                KYCTable.account_id == payload.user_id
             ).first()
 
             if not kyc_record:
@@ -760,47 +783,47 @@ class AdminAccessServices(UserVerificationService):
         status: str = "pending"
     ) -> GlobalResponse:
         try:
-            query = self.db.query(DeletedDeletedUserTable)
+            query = self.db.query(DeletedUserTable)
 
             if status == "pending":
-                query = query.filter(DeletedDeletedUserTable.is_processed == False)
+                query = query.filter(DeletedUserTable.is_processed == False)
             elif status == "processed":
-                query = query.filter(DeletedDeletedUserTable.is_processed == True)
+                query = query.filter(DeletedUserTable.is_processed == True)
 
             if search:
                 query = query.filter(
                     or_(
-                        DeletedDeletedUserTable.user_id.ilike(f"%{search}%"),
-                        DeletedDeletedUserTable.full_name.ilike(f"%{search}%"),
-                        DeletedDeletedUserTable.email_address.ilike(f"%{search}%"),
-                        DeletedDeletedUserTable.phone_number.ilike(f"%{search}%")
+                        DeletedUserTable.user_id.ilike(f"%{search}%"),
+                        DeletedUserTable.full_name.ilike(f"%{search}%"),
+                        DeletedUserTable.email_address.ilike(f"%{search}%"),
+                        DeletedUserTable.phone_number.ilike(f"%{search}%")
                     )
                 )
 
             total = query.count()
             offset = (page - 1) * limit
             delete_requests = query.order_by(
-                desc(DeletedDeletedUserTable.requested_at)
+                desc(DeletedUserTable.requested_at)
             ).offset(offset).limit(limit).all()
 
             request_list = []
             for delete_request in delete_requests:
                 user = self.db.query(DeletedUserTable).filter(
-                    DeletedUserTable.user_id == delete_request.user_id
+                    DeletedUserTable.account_id == delete_request.account_id
                 ).first()
                 wallet = self.db.query(WalletTable).filter(
-                    WalletTable.user_id == delete_request.user_id
+                    WalletTable.account_id == delete_request.account_id
                 ).first()
                 transaction_count = self.db.query(TransactionTable).filter(
                     or_(
-                        TransactionTable.sender_user_id == delete_request.user_id,
-                        TransactionTable.receiver_user_id == delete_request.user_id
+                        TransactionTable.sender_account_id == delete_request.account_id,
+                        TransactionTable.receiver_account_id == delete_request.account_id
                     )
                 ).count()
 
                 request_list.append({
                     "id": delete_request.id,
-                    "user_id": delete_request.user_id,
+                    "user_id": delete_request.account_id,
                     "full_name": delete_request.full_name,
                     "email_address": delete_request.email_address,
                     "phone_number": (
@@ -813,7 +836,7 @@ class AdminAccessServices(UserVerificationService):
                     "is_processed": delete_request.is_processed,
                     "processed_at": delete_request.processed_at,
                     "account_exists": user is not None,
-                    "wallet_balance": float(wallet.balance) if wallet else 0,
+                    "wallet_balance": float(wallet.available_balance) if wallet else 0,
                     "wallet_currency": wallet.currency if wallet else "BDT",
                     "transaction_count": transaction_count
                 })
@@ -843,8 +866,8 @@ class AdminAccessServices(UserVerificationService):
         payload: DeleteAccountReviewRequest
     ) -> GlobalResponse:
         try:
-            delete_request = self.db.query(DeletedDeletedUserTable).filter(
-                DeletedDeletedUserTable.id == request_id
+            delete_request: DeletedUserTable = self.db.query(DeletedUserTable).filter(
+                DeletedUserTable.account_id == request_id
             ).first()
 
             if not delete_request:
@@ -854,7 +877,7 @@ class AdminAccessServices(UserVerificationService):
                 raise HTTPException(status_code=400, detail="Delete account request already processed")
 
             user = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.user_id == delete_request.user_id
+                DeletedUserTable.account_id == delete_request.account_id
             ).first()
 
             if not user:
@@ -869,18 +892,18 @@ class AdminAccessServices(UserVerificationService):
                     data={"request_id": request_id}
                 )
 
-            sessions = self.db.query(SessionTable).filter(
-                SessionTable.user_id == user.user_id
-            ).all()
-            for session in sessions:
-                session.is_login = False
-                session.access_token_hash = None
-                session.refresh_token_hash = None
-                session.fcm_token = None
-                session.logout_at = Helpers.utc6dhaka()
+            # sessions = self.db.query(SessionTable).filter(
+            #     SessionTable.user_id == user.user_id
+            # ).all()
+            # for session in sessions:
+            #     session.is_login = False
+            #     session.access_token_hash = None
+            #     session.refresh_token_hash = None
+            #     session.fcm_token = None
+            #     session.logout_at = Helpers.utc6dhaka()
 
-            if user.settings:
-                user.settings.account_locked = True
+            # if user.settings:
+            #     user.settings.account_locked = True
 
             anonymized_email = f"d{delete_request.id}@deleted.local"
             user.full_name = "Deleted User"
@@ -925,8 +948,8 @@ class AdminAccessServices(UserVerificationService):
         payload: DeleteAccountReviewRequest
     ) -> GlobalResponse:
         try:
-            delete_request = self.db.query(DeletedDeletedUserTable).filter(
-                DeletedDeletedUserTable.id == request_id
+            delete_request = self.db.query(DeletedUserTable).filter(
+                DeletedUserTable.account_id == request_id
             ).first()
 
             if not delete_request:
@@ -936,10 +959,10 @@ class AdminAccessServices(UserVerificationService):
                 raise HTTPException(status_code=400, detail="Delete account request already processed")
 
             user = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.user_id == delete_request.user_id
+                DeletedUserTable.account_id == delete_request.account_id
             ).first()
 
-            user_id = delete_request.user_id
+            user_id = delete_request.account_id
 
             if user and user.settings:
                 user.settings.account_locked = False

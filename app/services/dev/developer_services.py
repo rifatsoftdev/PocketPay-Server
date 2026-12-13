@@ -7,7 +7,7 @@ from app.constants import String, AnsiColor
 from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import PaymentRequest, GlobalResponse, GlobalRequest
 from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
-from app.utils import Generators, Helpers
+from app.utils import Generators, TimezoneHelpers
 
 from app.services.auth.user_verification import UserVerificationService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
@@ -42,7 +42,7 @@ class DeveloperServices:
                 raise HTTPException(status_code=400, detail="Invalid amount")
 
             developer = self.db.query(DevTable).filter(
-                DevTable.user_id == payload.user_id,
+                DevTable.account_id == payload.user_id,
                 DevTable.api_key == payload.api_key,
                 DevTable.secret_key == payload.secret_key,
                 DevTable.status == True
@@ -52,7 +52,7 @@ class DeveloperServices:
                 raise HTTPException(status_code=403, detail="Invalid developer credentials")
 
             dev_user = self.db.query(BackupTwoFactorTable).filter(
-                BackupTwoFactorTable.user_id == payload.user_id
+                BackupTwoFactorTable.account_id == payload.user_id
             ).first()
 
             if not dev_user:
@@ -62,7 +62,7 @@ class DeveloperServices:
             conditions = [
                 BackupTwoFactorTable.phone_number == account,
                 BackupTwoFactorTable.email_address == account,
-                BackupTwoFactorTable.user_id == account
+                BackupTwoFactorTable.account_id == account
             ]
             if account.startswith("880") and len(account) > 3:
                 conditions.append(BackupTwoFactorTable.phone_number == account[3:])
@@ -72,22 +72,22 @@ class DeveloperServices:
             if not payer:
                 raise HTTPException(status_code=404, detail=String.USER_NOT_FOUND)
 
-            if payer.user_id == dev_user.user_id:
+            if payer.account_id == dev_user.account_id:
                 raise HTTPException(status_code=400, detail="Sender and receiver cannot be same")
 
             payer_wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == payer.user_id
+                WalletTable.account_id == payer.account_id
             ).first()
 
             dev_wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == dev_user.user_id
+                WalletTable.account_id == dev_user.account_id
             ).first()
 
             if not payer_wallet or not dev_wallet:
                 raise HTTPException(status_code=404, detail=String.WALLET_NOT_FOUND)
 
             amount = Decimal(str(payload.amount))
-            if payer_wallet.balance < amount:
+            if payer_wallet.available_balance < amount:
                 raise HTTPException(status_code=400, detail=String.INSUFFICIENT_BALANCE)
 
             transaction_id = Generators.generate_transaction_id()
@@ -99,9 +99,9 @@ class DeveloperServices:
                 transaction_id=transaction_id,
                 transaction_type=TransactionType.SENDMONEY,
                 method=PaymentMethods.WALLET,
-                sender_user_id=payer.user_id,
+                sender_user_id=payer.account_id,
                 sender_account=sender_account,
-                receiver_user_id=dev_user.user_id,
+                receiver_user_id=dev_user.account_id,
                 receiver_account=receiver_account,
                 account_id=None,
                 account_name=None,
@@ -110,21 +110,21 @@ class DeveloperServices:
                 service_charge=Decimal("0"),
                 reference=payload.refarence or "N/A",
                 meta_data={
-                    "developer_user_id": dev_user.user_id,
+                    "developer_user_id": dev_user.account_id,
                     "developer_api_key": developer.api_key
                 },
-                direction=TransactionDirection.OUT,
+                direction=TransactionDirection.DEBIT,
                 status=TransactionStatus.SUCCESS
             )
 
             self.db.add(transaction)
             self.db.flush()
 
-            payer_wallet.balance -= amount
-            payer_wallet.last_updated = Helpers.utc6dhaka()
+            payer_wallet.available_balance -= amount
+            payer_wallet.last_updated = TimezoneHelpers.utcnow()
 
-            dev_wallet.balance += amount
-            dev_wallet.last_updated = Helpers.utc6dhaka()
+            dev_wallet.available_balance += amount
+            dev_wallet.last_updated = TimezoneHelpers.utcnow()
 
             self.db.commit()
             self.db.refresh(transaction)
@@ -136,12 +136,12 @@ class DeveloperServices:
             )
             notificationServices.send_notification(
                 NotificationData(
-                    user_id=payer.user_id,
+                    user_id=payer.account_id,
                     template="transaction.payment",
                     context={
                         "amount": amount,
                         "receiver": receiver_account,
-                        "provider": dev_user.full_name,
+                        "provider": dev_user.f,
                         "reference": payload.refarence or "N/A",
                         "transaction_id": transaction_id,
                     },
@@ -224,7 +224,10 @@ class DeveloperServices:
             except Exception:
                 pass
 
-    def request_developer(self, payload: GlobalRequest):
+    def request_developer(
+        self,
+        payload: GlobalRequest
+    ):
         try:
             user_verification = UserVerificationService(self.db)
             user = user_verification.verify_user(
@@ -281,7 +284,6 @@ class DeveloperServices:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-
 
     def cancel_developer(self, payload: GlobalRequest):
         try:

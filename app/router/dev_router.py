@@ -12,7 +12,7 @@ from app.models.dev_table import DevTable
 from app.enums.transactions_enum import TransactionType, TransactionStatus, TransactionDirection
 
 from app.utils.generators import Generators
-from app.utils.helpers import utc6dhaka
+from app.utils import utcnow
 from app.services.auth.user_verification import UserVerificationService
 from app.services.dev.developer_services import DeveloperServices
 

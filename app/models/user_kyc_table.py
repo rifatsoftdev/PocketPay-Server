@@ -10,7 +10,7 @@ from app.utils.helpers import utcnow
 class KYCTable(Base):
     __tablename__ = "user_kyc"
     
-    user_id = Column(
+    account_id = Column(
         String,
         ForeignKey("user_account.account_id"),
         primary_key=True,

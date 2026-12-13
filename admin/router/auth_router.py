@@ -21,14 +21,12 @@ async def admin_login(
     payload: AdminLoginRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.admin_login(payload=payload)
@@ -85,14 +83,12 @@ async def refresh_admin_token(
 async def get_admin_profile(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.get_admin_profile()
@@ -155,7 +151,7 @@ async def list_admins(
 
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    role: Optional[AdminRoleEnum] = None,
+    role: Optional[AdminRole] = None,
     is_active: Optional[bool] = None,
     search: Optional[str] = None,
 ):
@@ -274,14 +270,12 @@ async def get_user_details(
     user_id: str,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.get_user_details(user_id=user_id)

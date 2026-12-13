@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Header
+from fastapi import APIRouter, Depends, BackgroundTasks, Header, status
 from fastapi.responses import HTMLResponse
 from fastapi.requests import Request
 from sqlalchemy.orm import Session
@@ -7,15 +7,13 @@ from app.core.database import get_db
 
 from app.schema import (
     GlobalResponse, FCMTokenRequest, ForgetPasswordRequest, GoogleLoginRequest,
-    LoginRequest, RegisterRequest, OTPRequest, VerifyOTPRequest, LogoutAllRequest,
+    LoginRequest, RegisterRequest, OTPRequest, VerifyOTPRequest,
     ChangePasswordRequest, CancelDeleteAccountRequest, LinkGoogleAccountRequest,
-    DeleteAccountRequest, ResetPasswordRequest, LogoutRequest, TOTPSetupRequest,
+    DeleteAccountRequest, ResetPasswordRequest, TOTPSetupRequest,
     AccessTokenRequest, PhoneEmailVeryfication, LoginVerificationRequest
 )
 from app.services import (
-    GoogleOauth, TFAServices,
-    RegistrationService,
-    PasswordService, AccountServices
+    GoogleOauth, TFAServices, RegistrationService, PasswordService, AccountServices
 )
 
 
@@ -50,7 +48,7 @@ async def register(
 
 # ==============================================================================
 
-@auth_router.post("/verify-email-phone", response_model=GlobalResponse)
+@auth_router.post("/verify-email-phone", response_model=GlobalResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: PhoneEmailVeryfication,
     request: Request,
@@ -99,7 +97,6 @@ async def login(
     payload: LoginRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """User login endpoint."""
@@ -107,7 +104,6 @@ async def login(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return await accountServices.login(payload=payload)
@@ -123,15 +119,13 @@ async def login(
     payload: LoginVerificationRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """User login endpoint."""
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return await accountServices.login_verification(payload=payload)
@@ -143,20 +137,17 @@ async def login(
 
 @auth_router.post("/logout")
 async def logout(
-    payload: LogoutRequest, 
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
-    return accountServices.logout(payload=payload)
+    return accountServices.logout()
 
 
 
@@ -165,20 +156,17 @@ async def logout(
 
 @auth_router.post("/logout-all")
 def logout_all(
-    payload: LogoutAllRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
-    return accountServices.logout_all(payload=payload)
+    return accountServices.logout_all()
 
 
 
@@ -188,17 +176,14 @@ def logout_all(
 @auth_router.post("/send-otp", response_model=GlobalResponse)
 async def send_otp(
     payload: OTPRequest, 
-
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return accountServices.send_otp(payload=payload)
@@ -213,14 +198,12 @@ async def verify_otp(
     payload: VerifyOTPRequest, 
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return await accountServices.verify_otp(payload=payload)
@@ -235,14 +218,12 @@ async def receive_fcm_token(
     payload: FCMTokenRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return accountServices.receive_fcm_token(payload=payload)
@@ -257,14 +238,12 @@ async def access_token(
     payload: AccessTokenRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return accountServices.get_new_access_token(payload=payload)
@@ -345,14 +324,12 @@ def delete_account(
     payload: DeleteAccountRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     accountServices = AccountServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return accountServices.delete_account(payload=payload)
@@ -362,22 +339,20 @@ def delete_account(
 
 # ==============================================================================
 
-@auth_router.post("/cancel-delete")
-def cancel_delete_account(
-    payload: CancelDeleteAccountRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
-    db: Session = Depends(get_db)
-):
-    accountServices = AccountServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
-    )
+# @auth_router.post("/cancel-delete")
+# def cancel_delete_account(
+#     payload: CancelDeleteAccountRequest,
+#     request: Request,
+#     background_tasks: BackgroundTasks,
+#     db: Session = Depends(get_db)
+# ):
+#     accountServices = AccountServices(
+#         db=db,
+#         background_tasks=background_tasks,
+#         request=request,
+#     )
 
-    return accountServices.cancel_delete_account(payload=payload)
+#     return accountServices.cancel_delete_account(payload=payload)
 
 
 

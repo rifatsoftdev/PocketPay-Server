@@ -1,23 +1,22 @@
+import uuid
+
 from fastapi import Request, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from google.oauth2 import id_token
 from google.auth.transport import requests
 
-from app.models import AccountTable, SessionTable, NotificationTable
+from app.models import AccountTable, SessionTable, NotificationTable, UserProfileTable
 from app.enums import NotificationType
 from app.constants import ENV, String, AnsiColor
-from app.utils import Hashing, Helpers
-from app.services import RegistrationService
 from app.schema import GoogleLoginRequest, GlobalResponse, LinkGoogleAccountRequest
 
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
-from app.services.auth.user_verification import UserVerificationService
 from app.services.auth.token_service import TokenGenerators
-from app.services.wallet.wallet_service import WalletService
+from app.services.auth.user_repository import UserRepository
 
 
-class GoogleOauth(TokenGenerators, WalletService):
+class GoogleOauth(TokenGenerators, UserRepository):
     def __init__(
         self,
         db: Session,
@@ -36,9 +35,11 @@ class GoogleOauth(TokenGenerators, WalletService):
         payload: GoogleLoginRequest
     ) -> GlobalResponse:
         try:
-            token_id = payload.token_id
-            device_id = payload.device_id
-            device_uuid = payload.device_uuid
+            token_id: str = payload.token_id
+            device_uuid: str = payload.token_id
+            device_name: str = payload.token_id
+            device_type: str = payload.token_id
+            platform: str = payload.token_id
 
             # 🔑 Verify token
             idinfo = id_token.verify_oauth2_token(
@@ -56,7 +57,7 @@ class GoogleOauth(TokenGenerators, WalletService):
             # print(google_id)
 
             # Request info
-            ip: str = self.request.client.host
+            ip_address: str = self.request.client.host
             user_agent: str = self.request.headers.get("user-agent")
             auth: str = self.request.headers.get("authorization")
             path: str = self.request.url.path
@@ -70,128 +71,64 @@ class GoogleOauth(TokenGenerators, WalletService):
                     detail=String.EMAIL_OR_PHONE_REQUIRED
                 )
             
-            registrationService = RegistrationService(
-                db=self.db,
-                background_tasks=self.background_tasks,
-                request=self.request,
-                authorization=self.authorization
-            )
-            
-            existing_user: AccountTable = registrationService.check_user_already_exists(
+            user: AccountTable = self.check_user_already_exists(
                 email=email_address
             )
 
             # login
-            if existing_user:
-                if (existing_user.link_google and existing_user.link_google != google_id):
+            if user:
+                if (user.link_google and user.link_google != google_id):
                     raise HTTPException(
                         status_code=409,
                         detail=String.USER_ALRADY_EXISTS
                     )
                 
-                if not existing_user.link_google:
-                    existing_user.link_google = google_id
+                if not user.link_google:
+                    user.link_google = google_id
                     self.db.commit()
-                    self.db.refresh(existing_user)
+                    self.db.refresh(user)
             
-            # registration
-            else:
-                created_user = registrationService.new_user(
-                    full_name=full_name,
-                    email_address=email_address,
-                    device_id=device_id,
-                    device_uuid=device_uuid,
-                    profile_image_url=profile_image_url,
-                    ip=ip,
-                    country_iso=None
-                )
-
-                # email verified
-                created_user.email_verified = True
-                created_user.link_google = google_id
-
-                self.db.commit()
-                self.db.refresh(created_user)
-
-                # reward
-                reward = ENV.NEW_USER_REWARD_WITH_NO_REFERRAL
-
-                self.send_reward(
-                    user_id=created_user.user_id,
-                    title="Welcome Reward",
-                    body=f"Welcome to PocketPay! You have rechived a reward of {reward} BD.",
-                    amount=reward
-                )
-            
-            user = existing_user if existing_user else created_user
+            session_id = str(uuid.uuid4())
 
             # Generate access token
+            token_claims = {
+                "user_id": user.account_id,
+                "account_id": user.account_id,
+                "session_id": session_id,
+                "email_address": user.email_address,
+                "device_uuid": device_uuid,
+            }
             access_token = self._create_token(
+                data=token_claims,
                 token_type="access",
-                expire_min=ENV.ACCESS_EXPIRE,
-                data={
-                    "user_id": user.user_id,
-                    "email_address": user.email_address,
-                    "device_id": device_id,
-                    "device_uuid": device_uuid
-                }
+                expire_min=ENV.ACCESS_EXPIRE
             )
-
-            # Generate refresh token
             refresh_token = self._create_token(
+                data=token_claims,
                 token_type="refresh",
-                expire_min=ENV.REFRESH_EXPIRE,
-                data={
-                    "user_id": user.user_id,
-                    "email_address": user.email_address,
-                    "device_id": device_id,
-                    "device_uuid": device_uuid
-                }
+                expire_day=ENV.REFRESH_EXPIRE
             )
 
-            # Update session
-            session = self.db.query(SessionTable).filter(
-                SessionTable.user_id == user.user_id,
-                SessionTable.device_id == device_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.is_login == True
-            ).first()
-
-            if session:
-                session.access_token_hash = Hashing.create_hash(access_token)
-                session.refresh_token_hash = Hashing.create_hash(refresh_token)
-                session.last_ip_address = ip
-                session.is_login = True
-                session.otp_verified = True
-                session.login_at = Helpers.utc6dhaka()
-                self.db.commit()
-                self.db.refresh(session)
-            
-            else:
-                session = SessionTable(
-                    user_id=user.user_id,
-                    fcm_token=None,
-                    access_token_hash=Hashing.create_hash(access_token),
-                    refresh_token_hash=Hashing.create_hash(refresh_token),
-                    device_uuid=device_uuid,
-                    device_id=device_id,
-                    last_ip_address=ip,
-                    is_login=True,
-                    otp_verified=True,
-                )
-                self.db.add(session)
-
-                # all commit and refresh
-                self.db.commit()
-                if not existing_user:
-                    self.db.refresh(created_user)
-                self.db.refresh(session)
+            session = SessionTable(
+                session_id=session_id,
+                account_id=user.account_id,
+                fcm_token=None,
+                device_uuid=device_uuid,
+                device_name=device_name,
+                device_type=device_type,
+                platform=platform,
+                last_ip_address=ip_address,
+                is_login=True,
+                otp_verified=True
+            )
+            self.db.add(session)
+            self.db.commit()
             
             return GlobalResponse(
                 success=True,
                 message="Login Successful",
                 data={
-                    "user_id": user.user_id,
+                    "user_id": user.account_id,
                     "access_token": access_token,
                     "refresh_token": refresh_token,
                     "email_address": user.email_address,
@@ -220,20 +157,15 @@ class GoogleOauth(TokenGenerators, WalletService):
         db: Session
     ):
         try:
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
             token_id: str = payload.token_id
 
-            user_verification_service = UserVerificationService(db)
-
-            user = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                android_id=android_id,
-                android_uuid=android_uuid
-            )
+            user: AccountTable = request.state.user
+            user_profile: UserProfileTable = user.user_profile
 
             idinfo = id_token.verify_oauth2_token(
                 token_id,
@@ -252,19 +184,15 @@ class GoogleOauth(TokenGenerators, WalletService):
             if user.email_address.lower() != email_address.lower():
                 raise HTTPException(status_code=409, detail="Google account email does not match")
 
-            if email_verified:
-                user.email_verified = True
+            
+            if profile_image_url and not user_profile.profile_image_url:
+                user_profile.profile_image_url = profile_image_url
 
-            if profile_image_url and not user.profile_image_url:
-                user.profile_image_url = profile_image_url
-
-            if full_name and not user.full_name:
-                user.full_name = full_name
 
             ip: str = request.client.host
 
             new_notification = NotificationTable(
-                target_id=user.user_id,
+                target_id=user.account_id,
                 type=NotificationType.ALERT,
                 title="Google Account Linked",
                 body=f"Your Google account was linked from IP {ip}."
@@ -279,7 +207,7 @@ class GoogleOauth(TokenGenerators, WalletService):
 
             notificationServices.send_notification(
                 NotificationData(
-                    user_id=user.user_id,
+                    user_id=user.account_id,
                     title="Google Account Linked",
                     template="admin.custom",
                     context={

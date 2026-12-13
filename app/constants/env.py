@@ -19,10 +19,10 @@ class ENV:
     # JWT configuration
     SECRET_KEY: str = os.getenv("SECRET_KEY")
     ALGORITHM: str = os.getenv("ALGORITHM")
-    ACCESS_EXPIRE: int = int(os.getenv("ACCESS_EXPIRE"))
-    REFRESH_EXPIRE: int = int(os.getenv("REFRESH_EXPIRE"))
+    ACCESS_EXPIRE_MIN: int = int(os.getenv("ACCESS_EXPIRE_MIN"))
+    REFRESH_EXPIRE_MIN: int = int(os.getenv("REFRESH_EXPIRE_MIN"))
     OTP_TOKEN_EXPIRE_MIN: int = int(os.getenv("OTP_TOKEN_EXPIRE_MIN"))
-    PASS_RST_TOKEN_EXPIRE: int = int(os.getenv("PASS_RST_TOKEN_EXPIRE_MIN"))
+    PASS_RST_TOKEN_EXPIRE_MIN: int = int(os.getenv("PASS_RST_TOKEN_EXPIRE_MIN"))
 
     # Redis configuration
     REDIS_URL: str = os.getenv("REDIS_URL", "memory://")

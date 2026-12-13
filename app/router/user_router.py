@@ -29,14 +29,12 @@ MAX_SIZE = 5 * 1024 * 1024  # 5MB
 async def get_profile(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     userServices = UserServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return userServices.get_profile()
@@ -50,14 +48,12 @@ async def get_profile(
 async def edit_info(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     userServices = UserServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return userServices.edit_info()
@@ -70,7 +66,6 @@ async def edit_info(
 async def update_profile(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     user_id: str = Form(...),
@@ -91,7 +86,6 @@ async def update_profile(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return userServices.update_profile(
@@ -115,7 +109,6 @@ async def update_profile(
 async def upload_image(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
     file: UploadFile = File(...)
 ):
@@ -167,7 +160,6 @@ async def upload_image(
 async def totp_enable(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     document_type: str = Form(...),
@@ -184,7 +176,6 @@ async def totp_enable(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return userServices.kyc_submit(

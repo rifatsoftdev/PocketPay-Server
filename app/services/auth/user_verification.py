@@ -1,12 +1,11 @@
 from fastapi import HTTPException, status, Request, BackgroundTasks
 from sqlalchemy.orm import Session
-from jose import JWTError
+from typing import List
 
 from app.constants import AnsiColor, String
-
-from app.utils.hashing import Hashing
+from app.utils import Hashing, TimezoneHelpers
 from app.enums import KYCStatus
-from app.models import SettingsTable, SessionTable, AdminTable, AdminSessionTable, KYCTable, AccountTable
+from app.models import SettingsTable, SessionTable, KYCTable, AccountTable
 
 from app.services.auth.token_service import TokenGenerators
 
@@ -18,104 +17,79 @@ class UserVerificationService(TokenGenerators):
         db: Session = None,
         background_tasks: BackgroundTasks = None,
         request: Request = None,
-        authorization: str = None
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
         super().__init__(self.db)
-
-    def verify_access_token(self, access_token: str, advanced: bool = False) -> str:
-        # verify token
-        payload = self._decode_token(access_token)
-
-        if not payload:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=String.INVALID_TOKEN
-            )
-
-        if (payload.get("type") != "access"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=String.INVALID_TOKEN_TYPE
-            )
-
-        # if payload.get("user_id") != user_id:
-        #     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.INVALID_TOKEN)
-
-        #print(payload.get("user_id"), payload.get("admin_id"))
-
-        return payload.get("user_id") or payload.get("admin_id")
     
-    def verify_app_token(self, access_token: str, advanced: bool = False):
-        payload = self._decode_token(access_token)
+    # def verify_app_token(
+    #     self,
+    #     access_token: str,
+    #     advanced: bool = False
+    # ):
+    #     payload = self._decode_token(access_token)
 
-        if not payload:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid App Token"
-            )
+    #     if not payload:
+    #         raise HTTPException(
+    #             status_code=status.HTTP_401_UNAUTHORIZED,
+    #             detail="Invalid App Token"
+    #         )
 
-        if (payload.get("type") != "app"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=String.INVALID_TOKEN_TYPE
-            )
+    #     if (payload.get("type") != "app"):
+    #         raise HTTPException(
+    #             status_code=status.HTTP_401_UNAUTHORIZED,
+    #             detail=String.INVALID_TOKEN_TYPE
+    #         )
 
-        # if payload.get("user_id") != user_id:
-        #     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.INVALID_TOKEN)
+    #     # if payload.get("user_id") != user_id:
+    #     #     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.INVALID_TOKEN)
         
-        return payload.get("app_id")
+    #     return payload.get("app_id")
 
-    def verify_authorization(self, authorization: str, advanced: bool = False) -> str:
-        if not authorization:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Missing Authorization header"
-            )
-
-        if not authorization.startswith("Bearer "):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token format"
-            )
-        
-        # print(authorization.split(" ")[1])
-        return self.verify_access_token(authorization.split(" ")[1])
-
-    def verify_user(
+    def verify_authorization(
         self,
-        user_id: str,
-        access_token: str,
-        device_id: str = None,
-        device_uuid: str = None,
-        password: str = None,
         advance_check: bool = False,
-        db: Session = None,
-        android_id: str = None,
-        android_uuid: str = None,
+        user_password: str = None
     ) -> AccountTable:
-        
         try:
-            db_session = db or self.db
-            device_id = device_id or android_id
-            device_uuid = device_uuid or android_uuid
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
 
-            if db_session is None:
+            if not authorization:
                 raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=String.SERVER_ERROR
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Missing Authorization header"
                 )
 
-            # fetch user
-            user = db_session.query(AccountTable).filter(
-                AccountTable.account_id == user_id
-            ).first()
+            if not authorization.startswith("Bearer "):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid token format"
+                )
+
+            access_token: str = authorization.split(" ")[1]
+            payload: dict = self._decode_token(access_token)
             
-            # print(user)
-            # print(user_id)
+            if not payload:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.INVALID_TOKEN
+                )
+
+            if (payload.get("type") != "access"):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.INVALID_TOKEN_TYPE
+                )
+
+            user: AccountTable = self.db.query(AccountTable).filter(
+                AccountTable.account_id == payload.get("account_id")
+            ).first()
 
             if not user:
                 raise HTTPException(
@@ -123,32 +97,9 @@ class UserVerificationService(TokenGenerators):
                     detail=String.USER_NOT_FOUND
                 )
 
-            user_id = self.verify_access_token(access_token)
-            
-            if user_id != user.user_id:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_TOKEN
-                )
-            
-            if (advance_check and not user.password_hash):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.PASSWORD_NOT_SET
-                )
-
-            # verify password
-            if password:
-                if not Hashing.verify_password(password, user.password_hash):
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail=String.INVALID_PASSWORD
-                    )
-            
-            # fetch settings
-            settings = db_session.query(SettingsTable).filter(
-                SettingsTable.user_id == user_id
-            ).first()
+            settings: SettingsTable = user.settings
+            user_kyc: KYCTable = user.user_kyc
+            sessions: List[SessionTable] = user.sessions
 
             if not settings:
                 raise HTTPException(
@@ -161,129 +112,61 @@ class UserVerificationService(TokenGenerators):
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.ACCOUNT_LOCKED
                 )
+            
+            # verify password
+            if advance_check and user_password:
+                if not Hashing.verify_password(user_password, user.password_hash):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail=String.INVALID_PASSWORD
+                    )
 
-            kyc = db_session.query(KYCTable).filter(
-                KYCTable.user_id == user_id
-            ).first()
-
-            if (advance_check and (not kyc or kyc.kyc_status != KYCStatus.VERIFIED)):
+            if (advance_check and (not user_kyc or user_kyc.kyc_status != KYCStatus.VERIFIED)):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.VERIFY_KYC_FIRST
                 )
 
-            # fetch session
-            session = db_session.query(SessionTable).filter(
-                SessionTable.user_id == user_id,
-                SessionTable.device_id == device_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.is_login == True
-            ).first()
+            # Get current session
+            current_session: SessionTable = None
+            session: SessionTable
 
-            if not session:
+            for session in sessions:
+                if (session.device_uuid == device_uuid and
+                    session.device_name == device_name and
+                    session.device_type == device_type and
+                    session.platform == platform):
+                    current_session = session
+                    break
+
+            if not current_session:
                 # print(7)
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.SESSION_NOT_FOUND
                 )
             
-            if not session.otp_verified:
-                # print(8)
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.OTP_NOT_VERIFIED
-                )
-            
-            if not session.is_login:
+            if not current_session.is_login:
                 # print(9)
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.USER_NOT_LOGIN
                 )
-
+            
+            ip_address = self.request.client.host if self.request.client else None
+            current_session.last_seen_at = TimezoneHelpers.utcnow()
+            current_session.last_ip_address = ip_address
+            
             return user
 
-        except JWTError:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=String.INVALID_OR_EXPIRED_TOKEN
-            )
-        
         except HTTPException:
             raise
 
         except Exception as e:
-            # print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
             )
-        
-    def verify_admin(
-        self, 
-        user_id: str,
-        access_token: str,
-        device_id: str,
-        device_uuid: str,
-        password: str
-    ) -> AdminTable:
-        try:
-            db_session = self.db
-
-            if db_session is None:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=String.SERVER_ERROR
-                )
-
-            # fetch admin
-            admin = db_session.query(AdminTable).filter(
-                AdminTable.admin_id == user_id
-            ).first()
-
-            if not admin:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.ADMIN_NOT_FOUND
-                )
-
-            # verify password
-            if not Hashing.verify_password(password, admin.password_hash):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_PASSWORD
-                )
-
-            # fetch session
-            session = db_session.query(AdminSessionTable).filter(
-                AdminSessionTable.admin_id == user_id,
-                AdminSessionTable.device_id == device_id,
-                AdminSessionTable.device_uuid == device_uuid,
-                AdminSessionTable.is_login == True
-            ).first()
-
-            if not session:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.SESSION_NOT_FOUND
-                )
-            
-            if not session.is_login:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.ADMIN_NOT_LOGIN
-                )
-
-            return admin
-
-        except HTTPException:
-            raise
-
-        except Exception as e:
-            # print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
-
-
+   
+    

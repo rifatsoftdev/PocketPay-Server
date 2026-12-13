@@ -28,7 +28,7 @@ class SetupServices(UserRepository):
     
     def create_default_admin(
         self,
-        email: str,
+        email_address: str,
         password: str,
         full_name: str
     ):
@@ -43,7 +43,7 @@ class SetupServices(UserRepository):
 
         admin = AdminTable(
             admin_id=Generators.generate_id("admin"),
-            email=email,
+            email_address=email_address,
             password_hash=Hashing.create_hash(password),
 
             full_name=full_name,

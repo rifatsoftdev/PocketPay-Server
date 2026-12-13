@@ -30,7 +30,7 @@ class TokenGenerators:
         
         return jwt.encode(to_encode, self.SECRET_KEY, algorithm=self.ALGORITHM)
         
-    def _decode_token(self, token: str):
+    def _decode_token(self, token: str) -> dict | None:
         try:
             payload = jwt.decode(
                 token,
