@@ -1,5 +1,5 @@
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from decimal import Decimal
 
@@ -7,8 +7,7 @@ from decimal import Decimal
 
 
 
-class BankListOut(BaseModel):
-    # id: int
+class BankListOutResponse(BaseModel):        
     bank_id: str
     bank_logo: Optional[str] = None
     bank_name: str
@@ -20,6 +19,8 @@ class BankListOut(BaseModel):
 
 
 class PocketToBankRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
     user_id: str
     access_token: str
     password: str
@@ -30,12 +31,10 @@ class PocketToBankRequest(BaseModel):
     amount: Decimal
     reference: Optional[str] = None
 
-    model_config = {
-        "populate_by_name": True
-    }
-
 
 class BankToPocketRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    
     user_id: str
     access_token: str
     password: Optional[str] = None
@@ -46,6 +45,4 @@ class BankToPocketRequest(BaseModel):
     amount: Decimal
     reference: Optional[str] = None
 
-    model_config = {
-        "populate_by_name": True
-    }
+    

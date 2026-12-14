@@ -7,14 +7,18 @@ from typing import Optional
 
 
 class DonationsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_password: str
     
     organization_id: int
     amount: Decimal
-    refarence: Optional[str] = None
+    reference: Optional[str] = None
 
 
 class DonationOrgRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     organization_name: str
     description: str
     organization_logo: Optional[str] = None
@@ -25,11 +29,15 @@ class DonationOrgRequest(BaseModel):
 
 
 class DonationOrgRemoveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     organization_id: int
     
 
 
-class DonationOut(BaseModel):
+class DonationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     organization_id: int
     organization_name: str
     organization_logo: str
@@ -38,4 +46,3 @@ class DonationOut(BaseModel):
     min_amount: Decimal
     max_amount: Decimal
 
-    model_config = ConfigDict(from_attributes=True)

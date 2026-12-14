@@ -6,7 +6,7 @@ from typing import List
 
 from app.core.database import get_db
 from app.services.wallet.donation_services import DonationServices
-from app.schema.donations_schema import DonationsRequest, DonationOut, DonationOrgRequest, DonationOrgRemoveRequest
+from app.schema.donations_schema import DonationsRequest, DonationResponse, DonationOrgRequest, DonationOrgRemoveRequest
 from app.schema.global_schema import GlobalResponse
 
 

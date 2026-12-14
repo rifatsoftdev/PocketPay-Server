@@ -1,41 +1,38 @@
 from typing import Optional
-
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 
 # TOTP activation
 class TOTPSetupRequest(BaseModel):
-    # user_id: str
-    # access_token: str
-    # device_id: str
-    # device_uuid: str
-    pass
+    model_config = ConfigDict(extra="forbid")
+
+    user_password: str
 
 
 class TOTPConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     totp_code: str
 
 
 class TOTPAuthDisableRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_password: str
 
 
-class EmailTFASetupRequest(BaseModel):
-    # user_id: str
-    # access_token: str
-    # device_id: str
-    # device_uuid: str
-    pass
-
-
 class EmailTFAConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_password: str
     otp: Optional[str] = None
     otp_token: Optional[str] = None
 
 
 class EmailTFADisableRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    
     user_password: str
 
 

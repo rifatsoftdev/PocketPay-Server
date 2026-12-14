@@ -35,6 +35,7 @@ class EmailSent:
                 server.login(self.EMAIL_ADDRESS, self.EMAIL_PASSWORD)
                 server.sendmail(self.EMAIL_ADDRESS, to_email, msg.as_string())
             return True
+        
         except Exception as e:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             return False

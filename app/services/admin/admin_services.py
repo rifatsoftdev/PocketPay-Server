@@ -13,9 +13,7 @@ from app.utils import Helpers, Generators, Hashing
 from app.models.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
 
 from app.models import AccountTable, WalletTable, KYCTable
-from app.services.auth.user_verification import UserVerificationService
 from app.schema.auth_schemas import DeleteAccountRequest
-from app.services.auth.user_verification import UserVerificationService
 
 from admin.schema.admin_schema import *
 from app.services.auth.token_service import TokenGenerators
@@ -24,19 +22,16 @@ from app.core.logger_config import logger
 
 
 
-class AdminManagementServices(UserVerificationService, TokenGenerators):
+class AdminManagementServices(TokenGenerators):
     def __init__(
         self,
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
     ):
-        UserVerificationService.__init__(
-            self,
-            db=db,
-            background_tasks=background_tasks,
-            request=request,
-        )
+        self.db = db
+        self.background_tasks = background_tasks
+        self.request = request
         TokenGenerators.__init__(self, db)
     
     
@@ -306,17 +301,14 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
                 raise HTTPException(status_code=403, detail="Admin account is inactive")
 
             # Verify refresh token hash against session
-            session = self.db.query(AdminSessionTable).filter(
-                AdminSessionTable.admin_id == admin_id,
-                AdminSessionTable.is_login == True
+            session = self.db.query(SessionTable).filter(
+                SessionTable.admin_id == admin_id,
+                SessionTable.is_login == True
             ).first()
 
             if not session:
                 raise HTTPException(status_code=401, detail="Session not found or expired")
 
-            # Verify refresh token hash
-            if not Hashing.verify_hash(refresh_token, session.refresh_token_hash):
-                raise HTTPException(status_code=401, detail="Invalid refresh token")
 
             # Get permissions based on role
             permissions = ROLE_PERMISSIONS.get(AdminRole(admin.role), [])
@@ -324,26 +316,21 @@ class AdminManagementServices(UserVerificationService, TokenGenerators):
             # Generate new tokens
             access_token = self._create_access_token(data={
                 "admin_id": admin.admin_id,
-                "email": admin.email,
+                "email": admin.email_address,
                 "role": admin.role,
                 "permissions": permissions,
-                "device_id": device_id or payload.get("device_id"),
-                "device_uuid": device_uuid or payload.get("device_uuid")
+                "device_uuid": device_uuid
             })
 
             new_refresh_token = self._create_refresh_token(data={
                 "admin_id": admin.admin_id,
-                "email": admin.email,
+                "email": admin.admin_id,
                 "role": admin.role,
                 "permissions": permissions,
                 "device_id": device_id or payload.get("device_id"),
                 "device_uuid": device_uuid or payload.get("device_uuid")
             })
 
-            # Update session with new token hashes
-            session.access_token_hash = Hashing.create_hash(access_token)
-            session.refresh_token_hash = Hashing.create_hash(new_refresh_token)
-            self.db.commit()
 
             response = JSONResponse(
                 content={

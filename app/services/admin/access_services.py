@@ -13,7 +13,7 @@ from app.models import (
     DeletedUserTable, NotificationTable, SettingsTable,
     AdminTable, DeletedUserTable, TransactionTable, WalletTable, KYCTable
 )
-from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotyfyResuest
+from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotifyRequest
 from app.utils import Helpers, Generators, Hashing
 
 from admin.schema.admin_schema import *
@@ -683,7 +683,7 @@ class AdminAccessServices(UserVerificationService):
             raise HTTPException(status_code=500, detail="Internal server error")
 
 
-    def notify_user(self, user_id: str, payload: AdminNotyfyResuest):
+    def notify_user(self, user_id: str, payload: AdminNotifyRequest):
         try:
             target_user_id = user_id or payload.user_id
             notification_type = payload.notification_type or payload.type or NotificationType.ALERT

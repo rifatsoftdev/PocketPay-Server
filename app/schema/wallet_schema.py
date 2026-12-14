@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from decimal import Decimal
 from datetime import datetime
@@ -7,6 +7,8 @@ from datetime import datetime
 
 # Request and Response Schemas
 class SendMoneyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_password: str
 
     recipient_phone: str
@@ -16,7 +18,7 @@ class SendMoneyRequest(BaseModel):
 
 # Response Schemas
 class BalanceResponse(BaseModel):
-    balance: float
+    balance: Decimal
     currency: str
     last_updated: datetime
 
@@ -27,7 +29,7 @@ class TransactionResponse(BaseModel):
     sender: str
     receiver: str
     method: str
-    amount: float
+    amount: Decimal
     status: str
     created_at: datetime
 

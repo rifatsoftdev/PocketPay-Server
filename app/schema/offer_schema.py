@@ -4,6 +4,8 @@ from datetime import datetime
 
 
 class OfferCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    
     image_url: str
     title: str
     description: str

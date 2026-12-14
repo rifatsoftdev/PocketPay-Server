@@ -28,7 +28,6 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         db = SessionLocal()
-
         try:
             admin: AccountTable = AdminVerificationService(
                 db=db,
@@ -36,6 +35,24 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
             ).verify_authorization()
 
             request.state.admin = admin
+
+            response = await call_next(request)
+            refreshed_access_token = getattr(
+                request.state,
+                "refreshed_admin_access_token",
+                None,
+            )
+            if refreshed_access_token:
+                response.set_cookie(
+                    key="admin_access_token",
+                    value=refreshed_access_token,
+                    httponly=False,
+                    secure=False,
+                    samesite="lax",
+                    max_age=60 * ENV.ACCESS_EXPIRE_MIN,
+                )
+
+            return response
 
         except HTTPException as exc:
             return JSONResponse(
@@ -52,27 +69,7 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
             )
         
         finally:
-            pass
-            # db.close()
-
-        response = await call_next(request)
-        refreshed_access_token = getattr(
-            request.state,
-            "refreshed_admin_access_token",
-            None,
-        )
-        if refreshed_access_token:
-            response.set_cookie(
-                key="admin_access_token",
-                value=refreshed_access_token,
-                httponly=False,
-                secure=False,
-                samesite="lax",
-                max_age=60 * ENV.ACCESS_EXPIRE_MIN,
-            )
-        return response
-
-        
+            db.close()
 
     def _is_protected_path(self, path: str) -> bool:
         return any(path == prefix or path.startswith(f"{prefix}/") for prefix in self.protected_prefixes)

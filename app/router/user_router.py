@@ -163,11 +163,6 @@ async def totp_enable(
     db: Session = Depends(get_db),
 
     document_type: str = Form(...),
-    user_id: str = Form(...),
-    access_token: str = Form(...),
-    device_id: str = Form(...),
-    device_uuid: str = Form(...),
-
     front_image: UploadFile = File(...),
     back_image: UploadFile = File(...),
     user_face_image: UploadFile = File(...)
@@ -180,10 +175,6 @@ async def totp_enable(
 
     return userServices.kyc_submit(
         document_type=document_type,
-        user_id=user_id,
-        access_token=access_token,
-        device_id=device_id,
-        device_uuid=device_uuid,
         front_image=front_image,
         back_image=back_image,
         user_face_image=user_face_image

@@ -5,7 +5,9 @@ from typing import Any, Dict, Optional
 
 
 # Country Out
-class CountryOut(BaseModel):
+class CountryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     country_id: str
     country_name: str
     country_code: str
@@ -13,11 +15,11 @@ class CountryOut(BaseModel):
     currency: str
     currency_symbol: str
 
-    model_config = ConfigDict(from_attributes=True)
-
 
 # new country request
 class NewCountryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
     country_id: str
     country_name: str
     country_code: str
@@ -25,11 +27,11 @@ class NewCountryRequest(BaseModel):
     currency: str
     currency_symbol: str
     
-    model_config = ConfigDict(from_attributes=True)
-
 
 class DisableCountryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     android_id: Optional[str] = None
     android_uuid: Optional[str] = None
     user_password: str
-    counrty_id: str
+    country_id: str

@@ -10,11 +10,11 @@ class MobileRechargeRequest(BaseModel):
     operator_id: str
     number: str
     amount: Decimal
-    refarence: Optional[str] = None
+    reference: Optional[str] = None
 
 
 
-class OperatorOut(BaseModel):
+class OperatorResponse(BaseModel):
     operator_id: str
     operator_name: str
     country_code: str

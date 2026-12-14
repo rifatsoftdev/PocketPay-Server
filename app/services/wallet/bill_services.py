@@ -7,11 +7,9 @@ from app.constants import AnsiColor, String
 from app.enums import ActivityStatus, BillCategory, PaymentMethods, NotificationType, TransactionDirection, TransactionStatus, TransactionType
 from app.models import BillProviderProfileTable, TransactionTable, WalletTable
 from app.schema import (
-    PayBillRequest, 
-    BillProviderOut,
+    PayBillRequest, BillProviderResponse,
     BillTransactionDetailsRequest, 
-    BillProviderCreateRequest,
-    GlobalResponse
+    BillProviderCreateRequest, GlobalResponse
 )
 from app.utils import Generators, Helpers
 
@@ -69,7 +67,7 @@ class BillServices(WalletService):
             # if not providers:
             #     raise HTTPException(status_code=404, detail="Bill categories not found")
 
-            providers_out = [BillProviderOut.from_orm(p) for p in providers]
+            providers_out = [BillProviderResponse.from_orm(p) for p in providers]
 
             return GlobalResponse(
                 success=True,
@@ -104,7 +102,7 @@ class BillServices(WalletService):
             if not bill_categories:
                 raise HTTPException(status_code=404, detail="Bill categories not found")
 
-            providers_out = [BillProviderOut.from_orm(p) for p in bill_categories]
+            providers_out = [BillProviderResponse.from_orm(p) for p in bill_categories]
 
             return GlobalResponse(
                 success=True,

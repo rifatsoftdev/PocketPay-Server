@@ -7,7 +7,7 @@ from app.core.database import get_db
 
 from app.schema import (
     TOTPSetupRequest, TOTPConfirmRequest, TOTPAuthDisableRequest,
-    EmailTFASetupRequest, EmailTFAConfirmRequest, EmailTFADisableRequest,
+    EmailTFAConfirmRequest, EmailTFADisableRequest,
     SMSTFASetupRequest, SMSTFAConfirmRequest, SMSTFADisableRequest,
 )
 from app.services import (

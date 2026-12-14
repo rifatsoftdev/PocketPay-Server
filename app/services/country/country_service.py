@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.constants import AnsiColor, String
 from app.models import CountryTable, AdminTable
 from app.enums import ActivityStatus, NotificationType
-from app.schema import CountryOut, NewCountryRequest, GlobalResponse, DisableCountryRequest
+from app.schema import CountryResponse, NewCountryRequest, GlobalResponse, DisableCountryRequest
 from app.services.auth.token_service import TokenGenerators
 from app.utils import Generators, Hashing
 
@@ -121,7 +121,7 @@ class CountryService(TokenGenerators):
                 CountryTable.status == ActivityStatus.ACTIVE
             ).all()
 
-            countrys = [CountryOut.model_validate(p) for p in country]
+            countrys = [CountryResponse.model_validate(p) for p in country]
 
             return GlobalResponse(
                 success=True,

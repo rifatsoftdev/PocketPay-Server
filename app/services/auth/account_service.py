@@ -270,7 +270,6 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             token_claims = {
                 "account_id": user.account_id,
                 "session_id": session_id,
-                "email_address": user.email_address,
                 "device_uuid": device_uuid,
             }
             access_token = self._create_token(
@@ -411,11 +410,24 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
             platform: str = self.request.headers.get("X-Platform")
-            user: AccountTable = self.request.state.user
+            # user: AccountTable = self.request.state.user
             refresh_token = payload.refresh_token
 
+            payload: dict = self._decode_token(refresh_token)
+            
+            # check token if expired payload is Null
+            if payload == None:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Refresh token expired"
+                )
+            
+            # check token type
+            if payload.get("type") != "refresh":
+                raise HTTPException(status_code=401, detail="Invalid token")
+
             session: SessionTable = self.db.query(SessionTable).filter(
-                SessionTable.account_id == user.account_id,
+                SessionTable.account_id == payload.get("account_id"),
                 SessionTable.device_uuid == device_uuid,
                 SessionTable.device_name == device_name,
                 SessionTable.device_type == device_type,
@@ -431,26 +443,13 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             if (not session.is_login or not session.otp_verified):
                 raise HTTPException(status_code=401, detail=String.USER_NOT_LOGIN)
 
-            payload: dict = self._decode_token(refresh_token)
-
-            # check token if expired payload is Null
-            if payload == None:
-                raise HTTPException(
-                    status_code=401,
-                    detail="Refresh token expired"
-                )
             
-            # check token type
-            if payload.get("type") != "refresh":
-                raise HTTPException(status_code=401, detail="Invalid token")
 
             access_token = self._create_token(
                 expire_min=ENV.ACCESS_EXPIRE_MIN,
                 data={
-                    "user_id": payload.get("user_id"),
-                    "email_address": payload.get("email_address"),
-                    "android_id": payload.get("android_id"),
-                    "android_uuid": payload.get("android_uuid")
+                    "account_id": payload.get("user_id"),
+                    "email_address": payload.get("email_address")
                 }
             )
 

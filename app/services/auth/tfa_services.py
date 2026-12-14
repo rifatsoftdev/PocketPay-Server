@@ -7,7 +7,7 @@ from app.enums import TwoFactorType
 from app.models import BackupTwoFactorTable
 from app.schema import (
     GlobalResponse, TOTPSetupRequest, TOTPConfirmRequest, TOTPAuthDisableRequest,
-    EmailTFASetupRequest, EmailTFAConfirmRequest, EmailTFADisableRequest
+    EmailTFAConfirmRequest, EmailTFADisableRequest
 )
 from app.services.auth.token_service import TokenGenerators
 from app.services.auth.user_verification import UserVerificationService
@@ -195,7 +195,7 @@ class TFAServices(TokenGenerators):
 
     # ==============================================================================
 
-    def email_setup(self, payload: EmailTFASetupRequest) -> GlobalResponse:
+    def email_setup(self) -> GlobalResponse:
         try:
             user = self.__verify_user(
                 user_id=payload.user_id,

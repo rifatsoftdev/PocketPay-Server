@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.constants import AnsiColor, String, ENV
 from app.models import BankTable, WalletTable, TransactionTable
 from app.enums import ActivityStatus, NotificationType, TransactionDirection, TransactionStatus, TransactionType, PaymentMethods
-from app.schema import GlobalResponse, BankListOut, PocketToBankRequest, BankToPocketRequest
+from app.schema import GlobalResponse, BankListOutResponse, PocketToBankRequest, BankToPocketRequest
 from app.utils import Helpers, Generators
 from app.services.notification.noticication_services import NotificationData, NotificationServices
 
@@ -32,7 +32,7 @@ class BankServises:
                 raise HTTPException(status_code=404, detail="Banks not found")
 
             # Serialize using Pydantic v2
-            bank_out = [BankListOut.from_orm(p) for p in bill_categories]
+            bank_out = [BankListOutResponse.from_orm(p) for p in bill_categories]
 
             return GlobalResponse(
                 success=True,

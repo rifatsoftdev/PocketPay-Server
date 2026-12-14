@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks, Header
+from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -55,7 +55,7 @@ async def admin_logout(
 
 # ==============================================================================
 
-@admin_auth_router.post("/refresh", response_model=GlobalResponse)
+@admin_auth_router.post("/refresh-access-token", response_model=GlobalResponse)
 async def refresh_admin_token(
     payload: AdminRefreshTokenRequest,
     request: Request,
@@ -238,7 +238,6 @@ async def change_own_password(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.change_own_password(payload=payload)

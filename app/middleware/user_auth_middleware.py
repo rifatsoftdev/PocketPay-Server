@@ -21,9 +21,9 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request, call_next):
         if (
-            request.method == "OPTIONS"
-            or self._is_public_path(request.url.path)
-            or not self._is_protected_path(request.url.path)
+            request.method == "OPTIONS" or
+            self._is_public_path(request.url.path) or
+            not self._is_protected_path(request.url.path)
         ):
             return await call_next(request)
 
@@ -35,6 +35,8 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
             ).verify_authorization()
 
             request.state.user = user
+
+            return await call_next(request)
 
         except HTTPException as exc:
             return JSONResponse(
@@ -52,9 +54,7 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
         
         finally:
             pass
-            # db.close()
-
-        return await call_next(request)
+            db.close()
 
     def _is_protected_path(self, path: str) -> bool:
         return any(path == prefix or path.startswith(f"{prefix}/") for prefix in self.protected_prefixes)

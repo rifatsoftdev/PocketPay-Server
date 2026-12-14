@@ -8,7 +8,7 @@ import uuid
 from app.constants import AnsiColor, ENV, String
 from app.utils import Generators, Hashing, Validator, Helpers
 from app.models import AccountTable, SettingsTable, SessionTable, WalletTable, NotificationTable, CountryTable
-from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVeryfication
+from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVerificationRequest
 
 from app.services.wallet.wallet_service import WalletService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
@@ -168,7 +168,7 @@ class RegistrationService(WalletService, UserRepository):
 
     async def phone_email_verify(
         self,
-        payload: PhoneEmailVeryfication
+        payload: PhoneEmailVerificationRequest
     ):
         try:
             authorization: str = self.request.headers.get("Authorization")

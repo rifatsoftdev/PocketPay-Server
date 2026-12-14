@@ -10,7 +10,7 @@ from app.schema import (
     LoginRequest, RegisterRequest, OTPRequest, VerifyOTPRequest,
     ChangePasswordRequest, CancelDeleteAccountRequest, LinkGoogleAccountRequest,
     DeleteAccountRequest, ResetPasswordRequest, TOTPSetupRequest,
-    AccessTokenRequest, PhoneEmailVeryfication, LoginVerificationRequest
+    AccessTokenRequest, PhoneEmailVerificationRequest, LoginVerificationRequest
 )
 from app.services import (
     GoogleOauth, TFAServices, RegistrationService, PasswordService, AccountServices
@@ -48,7 +48,7 @@ async def register(
 
 @auth_router.post("/verify-email-phone", response_model=GlobalResponse, status_code=status.HTTP_201_CREATED)
 async def register(
-    payload: PhoneEmailVeryfication,
+    payload: PhoneEmailVerificationRequest,
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
@@ -226,7 +226,7 @@ async def receive_fcm_token(
 
 # ==============================================================================
 
-@auth_router.post("/new-access-token")
+@auth_router.post("/refresh-access-token")
 async def access_token(
     payload: AccessTokenRequest,
     request: Request,

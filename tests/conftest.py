@@ -93,7 +93,7 @@ def auth_tokens(client, redis_test_client, test_user, device_headers):
 
     # Step 3: Verify Login OTP
     response = client.post(
-        "/auth/login_verification",
+        "/auth/login-verification",
         json={
             "otp_token": otp_token,
             "email_address": email,

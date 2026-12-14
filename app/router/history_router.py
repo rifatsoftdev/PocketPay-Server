@@ -38,7 +38,7 @@ async def all_transactions(
 
 # ==============================================================================
 
-@history_router.post("/all-notifications")
+@history_router.get("/all-notifications")
 async def all_notifications(
     background_tasks: BackgroundTasks,
     request: Request,

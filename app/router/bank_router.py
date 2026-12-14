@@ -18,7 +18,7 @@ from app.models.bank_table import BankTable
 from app.models.wallet_table import WalletTable
 from app.models.transaction_table import TransactionTable
 
-from app.schema.bank_schema import BankListOut, PocketToBankRequest, BankToPocketRequest
+from app.schema.bank_schema import BankListOutResponse, PocketToBankRequest, BankToPocketRequest
 from app.schema.global_schema import GlobalResponse
 
 from app.services.auth.user_verification import UserVerificationService

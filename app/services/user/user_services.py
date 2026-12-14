@@ -248,7 +248,6 @@ class UserServices:
             user_profile: UserProfileTable = user.user_profile
             user_kyc: KYCTable = user.user_kyc
             
-
             cloudinaryStorage = CloudinaryStorage(db=self.db)
 
             # Validate file size (5MB limit)

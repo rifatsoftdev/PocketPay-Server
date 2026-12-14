@@ -5,7 +5,7 @@ from app.core.database import get_db
 
 from app.enums.notification_enum import NotificationType
 
-from app.schema.recharge_schemas import OperatorOut, MobileRechargeRequest, NewOperatorRequest, OperatorDeactivateRequest, OperatorActivateRequest
+from app.schema.recharge_schemas import OperatorResponse, MobileRechargeRequest, NewOperatorRequest, OperatorDeactivateRequest, OperatorActivateRequest
 from app.schema.global_schema import GlobalResponse
 
 from app.utils.generators import Generators

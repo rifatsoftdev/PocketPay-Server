@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 from decimal import Decimal
@@ -18,6 +18,8 @@ class BillCategoriesResponse(BaseModel):
 
 
 class PayBillRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_password: str
 
     category: str
@@ -29,6 +31,8 @@ class PayBillRequest(BaseModel):
 
 
 class BillProviderCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_password: str
 
     category: BillCategory
@@ -42,8 +46,7 @@ class BillProviderCreateRequest(BaseModel):
 
 
 
-class BillProviderOut(BaseModel):
-    # id: int
+class BillProviderResponse(BaseModel):
     category: BillCategory
     company_id: int
     company_logo: Optional[str] = None
@@ -62,6 +65,8 @@ class BillProviderOut(BaseModel):
 
 
 class BillHistoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: Optional[str] = None
     created_from: Optional[datetime] = None
     created_to: Optional[datetime] = None
@@ -70,10 +75,14 @@ class BillHistoryRequest(BaseModel):
 
 
 class BillTransactionDetailsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     transaction_id: str
 
 
 class BillValidateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     category: str
     company_id: int
     bill_account: str

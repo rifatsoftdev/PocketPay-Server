@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks, Header
+from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from typing import Optional
 
 from app.core.database import get_db
-from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotyfyResuest
+from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotifyRequest
 
 from admin.schema.admin_schema import *
 
@@ -267,7 +267,7 @@ async def update_kyc_request(
 @admin_access_router.post("/users/{user_id}/notify", response_model=GlobalResponse)
 async def notify_user(
     user_id: str,
-    payload: AdminNotyfyResuest,
+    payload: AdminNotifyRequest,
 
     request: Request,
     background_tasks: BackgroundTasks,

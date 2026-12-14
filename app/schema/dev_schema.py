@@ -7,22 +7,21 @@ from typing import Optional
 
 # Payment Request
 class PaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
     user_id: str
     api_key: str
     secret_key: str
 
     user_account: str
     amount: Decimal
-    refarence: Optional[str] = None
-    
-    model_config = ConfigDict(from_attributes=True)
-
+    reference: Optional[str] = None
 
 
 # Devrloper connection
-class DevConnection(BaseModel):
+class DevConnectionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     user_id: str
     api_key: str
     secret_key: str
-
-    model_config = ConfigDict(from_attributes=True)

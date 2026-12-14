@@ -1,6 +1,6 @@
 # PocketPay-Server/app/main.py
 
-from fastapi import FastAPI, Header, Request, HTTPException, status
+from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,7 +37,7 @@ from app.router.offer_router import offer_router
 from app.router.qr_router import qr_router
 from app.router.recharge_router import recharge_router
 from app.router.template_router import template_router
-from app.router.settings_router import settings_router
+# from app.router.settings_router import settings_router
 from app.router.tfa_router import tfa_router
 from app.router.user_router import user_router
 from app.router.wallet_router import wallet_router
@@ -112,8 +112,15 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Allows all origins
     allow_credentials=True,
-    allow_methods=["*"],  # Allows all methods
-    allow_headers=["*"],  # Allows all headers
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Device-UUID",
+        "X-Device-Name",
+        "X-Device-Type",
+        "X-Platform"
+    ]
 )
 
 
@@ -122,11 +129,13 @@ app.add_middleware(
     UserAuthMiddleware,
     public_paths=[
         "/country/counties",
+
         "/auth/new-access-token",
         "/auth/register",
         "/auth/verify-email-phone",
         "/auth/login",
-        "/auth//login-verification",
+        "/auth/login-verification",
+        "/auth/refresh-access-token",
     ],
     protected_prefixes=[
         "/bank",
@@ -141,7 +150,7 @@ app.add_middleware(
         "/tfa",
         "/user",
         "/wallet",
-        # "/auth"
+        "/auth"
     ]
 )
 
@@ -154,7 +163,7 @@ app.add_middleware(
 )
 
 
-# 
+# Static Files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 TMP_DIR = Path("uploads/tmp")
@@ -220,7 +229,7 @@ async def favicon():
 # Include routers
 app.include_router(admin_access_router, prefix="/admin", tags=["Admin Management"]) # check
 app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"])   # check
-app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
+# app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
 
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])            # check
 app.include_router(bank_router, prefix="/bank", tags=["Bank Management"])           # check

@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from decimal import Decimal
 
 from app.constants import AnsiColor, String
-from app.schema import GlobalResponse, DonationOut, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
+from app.schema import GlobalResponse, DonationResponse, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
 from app.enums import ActivityStatus, PaymentMethods, NotificationType, TransactionDirection, TransactionStatus, TransactionType
 from app.models import TransactionTable, WalletTable, DonationTable, AdminTable
 from app.services.auth.token_service import TokenGenerators
@@ -48,7 +48,7 @@ class DonationServices(WalletService, TokenGenerators):
                 DonationTable.status == ActivityStatus.ACTIVE
             ).all()
             
-            donate_list_out = [DonationOut.model_validate(p) for p in donate_list]
+            donate_list_out = [DonationResponse.model_validate(p) for p in donate_list]
 
             return GlobalResponse(
                 success=True,
