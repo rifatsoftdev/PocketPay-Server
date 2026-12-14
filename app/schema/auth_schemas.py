@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from typing import Optional
 from datetime import datetime
 
@@ -28,6 +28,8 @@ class GoogleLoginRequest(BaseModel):
 
 # Schemas for Login Request
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email_address: Optional[EmailStr] = None
     phone_number: Optional[str] = None
     country_code: Optional[str] = None

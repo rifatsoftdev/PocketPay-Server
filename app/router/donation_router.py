@@ -25,13 +25,11 @@ async def get_donations(
     db: Session = Depends(get_db),
     request_info: Request = None,
     background_tasks: BackgroundTasks = BackgroundTasks(),
-    authorization: str = Header(None)
 ):
     donation_service = DonationServices(
         db=db,
         background_tasks=background_tasks,
         request=request_info,
-        authorization=authorization
     )
 
     return donation_service.get_donations()
@@ -46,7 +44,6 @@ async def make_donation(
     payload: DonationsRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """"""
@@ -54,7 +51,6 @@ async def make_donation(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
     
     return donation_service.make_donation(payload=payload)
@@ -70,13 +66,11 @@ async def organization_request(
     db: Session = Depends(get_db),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     request_info: Request = None,
-    authorization: str = Header(None)
 ):
     donation_service = DonationServices(
         db=db,
         background_tasks=background_tasks,
         request=request_info,
-        authorization=authorization
     )
 
     return donation_service.organization_request(payload=request)
@@ -91,13 +85,11 @@ async def organization_remove_request(
     db: Session = Depends(get_db),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     request_info: Request = None,
-    authorization: str = Header(None)
 ):
     donation_service = DonationServices(
         db=db,
         background_tasks=background_tasks,
         request=request_info,
-        authorization=authorization
     )
     return donation_service.organization_remove_request(payload=request)
 
@@ -112,13 +104,11 @@ async def edit_organization(
     db: Session = Depends(get_db),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     request_info: Request = None,
-    authorization: str = Header(None)
 ):
     donation_service = DonationServices(
         db=db,
         background_tasks=background_tasks,
         request=request_info,
-        authorization=authorization
     )
     return donation_service.edit_organization(organization_id=organization_id, payload=payload)
     

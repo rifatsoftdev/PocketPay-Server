@@ -1,18 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, Request, Header
 from sqlalchemy.orm import Session
 
-from app.constants.colors import AnsiColor
-from app.constants.string import String
-
-from app.schema.dev_schema import PaymentRequest
-from app.schema.global_schema import GlobalResponse, GlobalRequest
-
-from app.models.dev_table import DevTable
-
-from app.enums.transactions_enum import TransactionType, TransactionStatus, TransactionDirection
-
-from app.utils.generators import Generators
-from app.utils import utcnow
+from app.constants import AnsiColor, String
+from app.schema import PaymentRequest, GlobalResponse
+from app.models import DevTable
+from app.enums import TransactionType, TransactionStatus, TransactionDirection
+from app.utils import Generators, utcnow
 from app.services.auth.user_verification import UserVerificationService
 from app.services.dev.developer_services import DeveloperServices
 
@@ -32,14 +25,12 @@ def auto_payment(
     payload: PaymentRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     developerServices = DeveloperServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return developerServices.auto_payment(payload=payload)
@@ -68,20 +59,17 @@ async def dev_connect(websocket: WebSocket, user_id: str):
 # ==============================================================================
 @dev_router.post("/request-developer")
 async def request_developer(
-    payload: GlobalRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     developerServices = DeveloperServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
-    return developerServices.request_developer(payload=payload)
+    return developerServices.request_developer(payload=None)
 
 
 
@@ -89,20 +77,18 @@ async def request_developer(
 # ==============================================================================
 @dev_router.post("/cancel-developer")
 async def cancel_developer(
-    payload: GlobalRequest,
+    # payload: GlobalRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     developerServices = DeveloperServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
-    return developerServices.cancel_developer(payload=payload)
+    return developerServices.cancel_developer(payload=None)
 
 
 

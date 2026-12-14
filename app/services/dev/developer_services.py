@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.constants import String, AnsiColor
 from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
-from app.schema import PaymentRequest, GlobalResponse, GlobalRequest
+from app.schema import PaymentRequest, GlobalResponse
 from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
 from app.utils import Generators, TimezoneHelpers
 
@@ -29,12 +29,10 @@ class DeveloperServices:
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
     
     def auto_payment(self, payload: PaymentRequest):
         try:
@@ -224,10 +222,7 @@ class DeveloperServices:
             except Exception:
                 pass
 
-    def request_developer(
-        self,
-        payload: GlobalRequest
-    ):
+    def request_developer(self):
         try:
             user_verification = UserVerificationService(self.db)
             user = user_verification.verify_user(
@@ -285,7 +280,7 @@ class DeveloperServices:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def cancel_developer(self, payload: GlobalRequest):
+    def cancel_developer(self):
         try:
             user_verification = UserVerificationService(self.db)
             user = user_verification.verify_user(

@@ -18,14 +18,12 @@ country_router = APIRouter()
 async def get_counties(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     countryService = CountryService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return countryService.get_active_countries()
@@ -40,14 +38,12 @@ async def new_country(
     request: Request,
     payload: NewCountryRequest,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     countryService = CountryService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return countryService.add_new_country(payload=payload)
@@ -59,14 +55,12 @@ async def edit_country(
     request: Request,
     payload: NewCountryRequest,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     countryService = CountryService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return countryService.edit_country(country_id=country_id, payload=payload)
@@ -81,14 +75,12 @@ async def inactive_country(
     request: Request,
     payload: DisableCountryRequest,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     countryService = CountryService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return countryService.inactive_country(payload=payload)
@@ -103,14 +95,12 @@ async def active_country(
     request: Request,
     payload: DisableCountryRequest,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     countryService = CountryService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return countryService.active_country(payload=payload)

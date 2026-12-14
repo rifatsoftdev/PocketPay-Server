@@ -4,6 +4,27 @@ from decimal import Decimal
 dotenv.load_dotenv()
 
 
+# from pathlib import Path
+# from dotenv import dotenv_values
+
+# CONFIG_DIR = Path(__file__).parent / "config"
+
+# config_files = [
+#     "app.env",
+#     "database.env",
+#     "security.env",
+#     "email.env",
+#     "redis.env",
+# ]
+
+# settings = {}
+
+# for file in config_files:
+#     settings.update(
+#         dotenv_values(CONFIG_DIR / file)
+#     )
+
+
 class ENV:
     # DataBase configuration
     DATABASE_URL: str = os.getenv("DATABASE_URL")

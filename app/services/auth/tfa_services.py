@@ -20,29 +20,10 @@ class TFAServices(TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
-
-    def __verify_user(self, user_id: str, access_token: str, device_id: str, device_uuid: str, password: str = None):
-        user_verification_service = UserVerificationService(
-            db=self.db,
-            background_tasks=self.background_tasks,
-            request=self.request,
-            authorization=self.authorization
-        )
-
-        return user_verification_service.verify_user(
-            user_id=user_id,
-            access_token=access_token,
-            device_id=device_id,
-            device_uuid=device_uuid,
-            password=password,
-            advance_check=False
-        )
 
     def __get_method(self, user_id: str, method_type: TwoFactorType) -> BackupTwoFactorTable | None:
         return self.db.query(BackupTwoFactorTable).filter(

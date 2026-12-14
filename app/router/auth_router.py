@@ -31,14 +31,12 @@ async def register(
     payload: RegisterRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     registrationService = RegistrationService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return await registrationService.register(payload=payload)
@@ -53,14 +51,12 @@ async def register(
     payload: PhoneEmailVeryfication,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     registrationService = RegistrationService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return await registrationService.phone_email_verify(payload=payload)
@@ -75,14 +71,12 @@ async def google_login(
     payload: GoogleLoginRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     google0auth = GoogleOauth(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return google0auth.google_login(payload=payload)
@@ -114,7 +108,6 @@ async def login(
 # ==============================================================================
 
 @auth_router.post("/login-verification")
-@auth_router.post("/login_verification", include_in_schema=False)
 async def login(
     payload: LoginVerificationRequest,
     request: Request,
@@ -258,14 +251,12 @@ def reset_password(
     payload: ForgetPasswordRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     passwordService = PasswordService(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return passwordService.reset_password(payload=payload)
@@ -280,14 +271,12 @@ def reset_password_page(
     request: Request, 
     password_token: str,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     passwordService = PasswordService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return passwordService.reset_password_page(password_token=password_token)
@@ -302,14 +291,12 @@ def set_password(
     payload: ResetPasswordRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     passwordService = PasswordService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return passwordService.set_password(payload=payload)
@@ -364,14 +351,12 @@ def change_password(
     payload: ChangePasswordRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     passwordService = PasswordService(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return passwordService.change_password(payload=payload)
@@ -386,10 +371,10 @@ def link_google(
     payload: LinkGoogleAccountRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     googleOauth = GoogleOauth()
+
     return googleOauth.link_google(
         payload=payload,
         request=request,

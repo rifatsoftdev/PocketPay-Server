@@ -5,10 +5,6 @@ from decimal import Decimal
 
 
 class MobileRechargeRequest(BaseModel):
-    user_id: str
-    access_token: str
-    device_id: str
-    device_uuid: str
     user_password: str
     
     operator_id: str

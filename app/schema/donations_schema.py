@@ -7,10 +7,6 @@ from typing import Optional
 
 
 class DonationsRequest(BaseModel):
-    user_id: str
-    access_token: str
-    device_id: str
-    device_uuid: str
     user_password: str
     
     organization_id: int
@@ -19,11 +15,6 @@ class DonationsRequest(BaseModel):
 
 
 class DonationOrgRequest(BaseModel):
-    user_id: Optional[str] = None
-    access_token: Optional[str] = None
-    android_id: Optional[str] = None
-    android_uuid: Optional[str] = None
-
     organization_name: str
     description: str
     organization_logo: Optional[str] = None
@@ -34,11 +25,6 @@ class DonationOrgRequest(BaseModel):
 
 
 class DonationOrgRemoveRequest(BaseModel):
-    user_id: Optional[str] = None
-    access_token: Optional[str] = None
-    android_id: Optional[str] = None
-    android_uuid: Optional[str] = None
-
     organization_id: int
     
 

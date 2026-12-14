@@ -15,7 +15,7 @@ from functools import wraps
 
 from app.core.database import get_db
 from app.models.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
-from app.models.admin_session_table import AdminSessionTable
+from app.models import SessionTable
 from app.utils.hashing import Hashing
 from app.services.auth.token_service import TokenGenerators
 

@@ -43,14 +43,12 @@ bank_router = APIRouter()
 async def get_banks(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     bankServises = BankServises(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return bankServises.get_banks()
@@ -65,7 +63,6 @@ async def pocket_to_bank(
     payload: PocketToBankRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """Transfer money from pocket wallet to bank account."""
@@ -73,7 +70,6 @@ async def pocket_to_bank(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return bankServises.pocket_to_bank(payload=payload)
@@ -88,7 +84,6 @@ async def bank_to_pocket(
     payload: BankToPocketRequest,
     background_tasks: BackgroundTasks,
     request: Request,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """Transfer money from bank account to pocket wallet."""
@@ -96,7 +91,6 @@ async def bank_to_pocket(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return bankServises.bank_to_pocket(payload=payload)

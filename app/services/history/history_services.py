@@ -5,8 +5,8 @@ from decimal import Decimal
 
 from app.constants import String, AnsiColor
 from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
-from app.schema import PaymentRequest, GlobalResponse, GlobalRequest
-from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
+from app.schema import PaymentRequest, GlobalResponse
+from app.models import DevTable, NotificationTable, AccountTable, TransactionTable
 from app.utils import Generators, Helpers
 
 from app.services.auth.user_verification import UserVerificationService
@@ -19,19 +19,26 @@ class HistoryServices:
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str = None
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
     
-    def all_transactions(self, user_id: str) -> GlobalResponse:
+    def all_transactions(self) -> GlobalResponse:
         try:
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+    
+
+            
             # Fetch sorted transactions (LIMIT 100 each)
             sent_list = (
                 self.db.query(TransactionTable)
-                .filter(TransactionTable.sender_user_id == user_id)
+                .filter(TransactionTable.sender_account_id == user.account_id)
                 .order_by(TransactionTable.created_at.desc())
                 .limit(100)
                 .all()
@@ -39,7 +46,7 @@ class HistoryServices:
 
             received_list = (
                 self.db.query(TransactionTable)
-                .filter(TransactionTable.receiver_user_id == user_id)
+                .filter(TransactionTable.receiver_account_id == user.account_id)
                 .order_by(TransactionTable.created_at.desc())
                 .limit(100)
                 .all()
@@ -67,6 +74,8 @@ class HistoryServices:
 
             # ===== Serialize for JSON =====
             transactions = []
+            tx: TransactionTable
+
             for tx in merged:
                 transactions.append({
                     "transaction_id": tx.transaction_id,
@@ -102,23 +111,28 @@ class HistoryServices:
             print(f"{AnsiColor.RED}ERROR{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def all_notifications(self, user_id: str) -> GlobalResponse:
+    def all_notifications(self) -> GlobalResponse:
         try:
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+            
             notifications_list = []
+            noti: NotificationTable
+            
 
-            user: BackupTwoFactorTable = self.db.query(BackupTwoFactorTable).filter(
-                BackupTwoFactorTable.user_id == user_id
-            ).first()
-
-            for tx in user.notifications:
+            for noti in user.notifications:
                 notifications_list.append({
-                    "id": tx.id,
-                    "type": tx.type,
-                    "title": tx.title,
-                    "body": tx.body,
-                    "img_url": tx.img_url,
-                    "created_at": tx.created_at.isoformat() if tx.created_at else None,
-                    "is_read": tx.is_read
+                    "id": noti.notification_id,
+                    "type": noti.type,
+                    "title": noti.title,
+                    "body": noti.body,
+                    "img_url": noti.img_url,
+                    "created_at": noti.created_at.isoformat() if noti.created_at else None,
+                    "is_read": noti.is_read
                 })
 
             return GlobalResponse(

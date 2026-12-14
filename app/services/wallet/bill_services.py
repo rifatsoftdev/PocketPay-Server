@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.constants import AnsiColor, String
 from app.enums import ActivityStatus, BillCategory, PaymentMethods, NotificationType, TransactionDirection, TransactionStatus, TransactionType
-from app.models import BillProviderTable, TransactionTable, WalletTable
+from app.models import BillProviderProfileTable, TransactionTable, WalletTable
 from app.schema import (
     PayBillRequest, 
     BillProviderOut,
@@ -27,12 +27,10 @@ class BillServices(WalletService):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
 
     def get_bill_providers(
         self,
@@ -43,32 +41,30 @@ class BillServices(WalletService):
         limit: int = 50
     ) -> GlobalResponse:
         try:
-            Helpers.authorization(self.authorization)
-
-            query = self.db.query(BillProviderTable)
+            query = self.db.query(BillProviderProfileTable)
 
             if status:
                 try:
                     status_enum = ActivityStatus(status.lower())
-                    query = query.filter(BillProviderTable.status == status_enum)
+                    query = query.filter(BillProviderProfileTable.status == status_enum)
                 except ValueError:
                     raise HTTPException(status_code=400, detail="Invalid status")
             else:
-                query = query.filter(BillProviderTable.status == ActivityStatus.ACTIVE)
+                query = query.filter(BillProviderProfileTable.status == ActivityStatus.ACTIVE)
 
             if category:
                 try:
                     category_enum = BillCategory(category.lower())
-                    query = query.filter(BillProviderTable.category == category_enum)
+                    query = query.filter(BillProviderProfileTable.category == category_enum)
                 except ValueError:
                     raise HTTPException(status_code=400, detail="Invalid bill category")
 
             if search:
-                query = query.filter(BillProviderTable.company_name.ilike(f"%{search}%"))
+                query = query.filter(BillProviderProfileTable.company_name.ilike(f"%{search}%"))
 
             total = query.count()
             offset = (page - 1) * limit
-            providers = query.order_by(BillProviderTable.company_name).offset(offset).limit(limit).all()
+            providers = query.order_by(BillProviderProfileTable.company_name).offset(offset).limit(limit).all()
 
             # if not providers:
             #     raise HTTPException(status_code=404, detail="Bill categories not found")
@@ -100,9 +96,9 @@ class BillServices(WalletService):
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid bill category")
 
-            bill_categories = self.db.query(BillProviderTable).filter(
-                BillProviderTable.category == category_enum,
-                BillProviderTable.status == ActivityStatus.ACTIVE
+            bill_categories = self.db.query(BillProviderProfileTable).filter(
+                BillProviderProfileTable.category == category_enum,
+                BillProviderProfileTable.status == ActivityStatus.ACTIVE
             ).all()
 
             if not bill_categories:
@@ -184,10 +180,10 @@ class BillServices(WalletService):
                 advance_check=True
             )
 
-            provider = self.db.query(BillProviderTable).filter(
-                BillProviderTable.company_id == company_id,
-                BillProviderTable.category == category,
-                BillProviderTable.status == ActivityStatus.ACTIVE
+            provider = self.db.query(BillProviderProfileTable).filter(
+                BillProviderProfileTable.company_id == company_id,
+                BillProviderProfileTable.category == category,
+                BillProviderProfileTable.status == ActivityStatus.ACTIVE
             ).first()
 
             if not provider:
@@ -314,14 +310,14 @@ class BillServices(WalletService):
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid bill category")
 
-            existing = self.db.query(BillProviderTable).filter(BillProviderTable.company_name == request.company_name).first()
+            existing = self.db.query(BillProviderProfileTable).filter(BillProviderProfileTable.company_name == request.company_name).first()
             if existing: raise HTTPException(status_code=400, detail="Company Name already exists")
 
             if request.min_amount is not None and request.max_amount is not None:
                 if request.min_amount > request.max_amount:
                     raise HTTPException(status_code=400, detail="min_amount cannot be greater than max_amount")
 
-            new_provider = BillProviderTable(
+            new_provider = BillProviderProfileTable(
                 category=category, company_logo=request.company_logo,
                 company_name=request.company_name, company_api=request.company_api,
                 company_user_id=request.company_user_id, description=request.description,

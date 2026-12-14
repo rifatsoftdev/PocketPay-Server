@@ -26,14 +26,12 @@ today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, mic
 async def get_dashboard_stats(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.get_dashboard_stats()
@@ -47,7 +45,6 @@ async def get_dashboard_stats(
 async def list_users(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     page: int = Query(1, ge=1),
@@ -69,7 +66,6 @@ async def list_users(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.list_users(
@@ -91,7 +87,6 @@ async def list_users(
 async def list_transactions(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     page: int = Query(1, ge=1),
@@ -111,7 +106,6 @@ async def list_transactions(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.list_transactions(
@@ -139,14 +133,12 @@ async def get_transaction_details(
     transaction_id: str,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.get_transaction_details(transaction_id=transaction_id)
@@ -163,14 +155,12 @@ async def cancel_transaction(
 
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.cancel_transaction(
@@ -187,7 +177,6 @@ async def cancel_transaction(
 async def list_wallets(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     page: int = Query(1, ge=1),
@@ -200,7 +189,6 @@ async def list_wallets(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.list_wallets(
@@ -220,14 +208,12 @@ async def list_wallets(
 async def list_kyc_request(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.list_kyc_request()
@@ -243,14 +229,12 @@ async def kyc_request_details(
     user_id: str,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.kyc_request_details()
@@ -265,14 +249,12 @@ async def update_kyc_request(
     payload: KYCUpdateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.update_kyc_request(payload=payload)
@@ -289,14 +271,12 @@ async def notify_user(
 
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.notify_user(user_id=user_id, payload=payload)
@@ -309,7 +289,6 @@ async def notify_user(
 async def list_delete_account_requests(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     page: int = Query(1, ge=1),
@@ -324,7 +303,6 @@ async def list_delete_account_requests(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.list_delete_account_requests(
@@ -345,14 +323,12 @@ async def approve_delete_account_request(
     payload: DeleteAccountReviewRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.approve_delete_account_request(
@@ -371,14 +347,12 @@ async def reject_delete_account_request(
     payload: DeleteAccountReviewRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 ):
     adminAccessServices = AdminAccessServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminAccessServices.reject_delete_account_request(

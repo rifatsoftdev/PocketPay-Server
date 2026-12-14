@@ -18,10 +18,6 @@ class BillCategoriesResponse(BaseModel):
 
 
 class PayBillRequest(BaseModel):
-    user_id: str
-    access_token: str
-    android_id: Optional[str] = None
-    android_uuid: Optional[str] = None
     user_password: str
 
     category: str
@@ -33,10 +29,6 @@ class PayBillRequest(BaseModel):
 
 
 class BillProviderCreateRequest(BaseModel):
-    user_id: str
-    access_token: str
-    device_id: str
-    device_uuid: str
     user_password: str
 
     category: BillCategory
@@ -70,10 +62,6 @@ class BillProviderOut(BaseModel):
 
 
 class BillHistoryRequest(BaseModel):
-    user_id: str
-    access_token: str
-    android_id: str
-    android_uuid: str
     status: Optional[str] = None
     created_from: Optional[datetime] = None
     created_to: Optional[datetime] = None
@@ -82,18 +70,10 @@ class BillHistoryRequest(BaseModel):
 
 
 class BillTransactionDetailsRequest(BaseModel):
-    user_id: str
-    access_token: str
-    android_id: str
-    android_uuid: str
     transaction_id: str
 
 
 class BillValidateRequest(BaseModel):
-    user_id: str
-    access_token: str
-    android_id: str
-    android_uuid: str
     category: str
     company_id: int
     bill_account: str

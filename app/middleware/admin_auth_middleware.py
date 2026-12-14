@@ -1,6 +1,9 @@
+from fastapi import HTTPException, status
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.database import SessionLocal
+from app.constants import AnsiColor, String, ENV
 from app.models import AccountTable
 from app.services.auth.admin_verification import AdminVerificationService
 
@@ -24,23 +27,52 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
-        try:
-            db = SessionLocal()
+        db = SessionLocal()
 
-            adminVerificationService = AdminVerificationService(
+        try:
+            admin: AccountTable = AdminVerificationService(
                 db=db,
                 request=request
-            )
-            
-            admin: AccountTable = adminVerificationService.verify_authorization()            
+            ).verify_authorization()
 
             request.state.admin = admin
+
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.detail},
+                headers=exc.headers,
+            )
+        
+        except Exception as exc:
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            return JSONResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content={"detail": String.SERVER_ERROR},
+            )
+        
+        finally:
+            pass
             # db.close()
 
-        except:
-            pass
+        response = await call_next(request)
+        refreshed_access_token = getattr(
+            request.state,
+            "refreshed_admin_access_token",
+            None,
+        )
+        if refreshed_access_token:
+            response.set_cookie(
+                key="admin_access_token",
+                value=refreshed_access_token,
+                httponly=False,
+                secure=False,
+                samesite="lax",
+                max_age=60 * ENV.ACCESS_EXPIRE_MIN,
+            )
+        return response
 
-        return await call_next(request)
+        
 
     def _is_protected_path(self, path: str) -> bool:
         return any(path == prefix or path.startswith(f"{prefix}/") for prefix in self.protected_prefixes)

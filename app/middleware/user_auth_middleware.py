@@ -1,6 +1,9 @@
+from fastapi import HTTPException, status
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.database import SessionLocal
+from app.constants import AnsiColor, String
 from app.models import AccountTable
 from app.services.auth.user_verification import UserVerificationService
 
@@ -23,19 +26,33 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
             or not self._is_protected_path(request.url.path)
         ):
             return await call_next(request)
-        
+
         db = SessionLocal()
+        try:
+            user: AccountTable = UserVerificationService(
+                db=db,
+                request=request
+            ).verify_authorization()
 
-        userVerificationService = UserVerificationService(
-            db=db,
-            request=request
-        )
+            request.state.user = user
+
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.detail},
+                headers=exc.headers,
+            )
         
-        user: AccountTable = userVerificationService.verify_authorization()            
-
-        request.state.user = user
-
-        # db.close()
+        except Exception as exc:
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            return JSONResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content={"detail": String.SERVER_ERROR},
+            )
+        
+        finally:
+            pass
+            # db.close()
 
         return await call_next(request)
 

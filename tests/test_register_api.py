@@ -65,13 +65,18 @@ def test_login_api(client, redis_test_client, device_headers):
     email_address = response_data["email_address"]
     phone_otp = redis_test_client.get(f"login_otp:{email_address}")
 
+    # print("OTP TOKEN:", otp_token)
+    # print("EMAIL:", email_address)
+    # print("OTP:", repr(phone_otp))
+    # print("OTP TYPE:", type(phone_otp))
+
     payload = {
         "otp_token": otp_token,
         "email_address": email_address,
         "otp": phone_otp
     }
     response = client.post(
-        "auth/login_verification",
+        "auth/login-verification",
         json=payload,
         headers=device_headers
     )

@@ -24,13 +24,11 @@ class PasswordService(TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         super().__init__(db)
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
 
     def reset_password(self, payload: ForgetPasswordRequest):
         try:

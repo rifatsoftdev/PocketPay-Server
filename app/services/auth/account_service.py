@@ -194,7 +194,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                     "device_uuid": device_uuid,
                 },
                 next_step= {
-                    "api": "auth/login_verification", 
+                    "api": "auth/login-verification", 
                     "methode": "POST",
                     "payload": {
                         "otp_token": "str",
@@ -238,7 +238,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                     or email_address.lower() != payload.email_address.lower()):
                 raise HTTPException(status_code=401, detail="OTP verification details do not match")
 
-            user = self.db.query(AccountTable).filter(
+            user: AccountTable = self.db.query(AccountTable).filter(
                 AccountTable.account_id == account_id,
                 AccountTable.email_address == email_address
             ).first()
@@ -445,7 +445,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                 raise HTTPException(status_code=401, detail="Invalid token")
 
             access_token = self._create_token(
-                expire_min=ENV.ACCESS_EXPIRE,
+                expire_min=ENV.ACCESS_EXPIRE_MIN,
                 data={
                     "user_id": payload.get("user_id"),
                     "email_address": payload.get("email_address"),

@@ -49,13 +49,11 @@ class TokenService(TokenGenerators):
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str,
     ):
         super().__init__(db)
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
     
     def create_access_token(self, data: dict, expire_day: float = 0, expire_min: float = 0) -> str:
         pass

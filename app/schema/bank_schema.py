@@ -22,8 +22,6 @@ class BankListOut(BaseModel):
 class PocketToBankRequest(BaseModel):
     user_id: str
     access_token: str
-    android_id: str
-    android_uuid: str = Field(alias="uuid")
     password: str
 
     bank_id: str
@@ -40,8 +38,6 @@ class PocketToBankRequest(BaseModel):
 class BankToPocketRequest(BaseModel):
     user_id: str
     access_token: str
-    android_id: str
-    android_uuid: str = Field(alias="uuid")
     password: Optional[str] = None
 
     bank_id: str

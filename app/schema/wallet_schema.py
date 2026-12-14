@@ -7,10 +7,6 @@ from datetime import datetime
 
 # Request and Response Schemas
 class SendMoneyRequest(BaseModel):
-    access_token: str
-    user_id: str
-    device_id: str
-    device_uuid: str
     user_password: str
 
     recipient_phone: str

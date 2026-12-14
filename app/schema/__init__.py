@@ -15,7 +15,7 @@ from app.schema.dev_schema import PaymentRequest
 from app.schema.donations_schema import (
     DonationOut, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
 )
-from app.schema.global_schema import GlobalResponse, GlobalRequest
+from app.schema.global_schema import GlobalResponse
 from app.schema.history_schema import *
 from app.schema.otp_schema import OTPRequest, VerifyOTPRequest
 from app.schema.notify_schema import AdminNotyfyResuest

@@ -30,14 +30,12 @@ async def totp_setup(
     payload: TOTPSetupRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.totp_setup(payload=payload)
@@ -52,14 +50,12 @@ async def totp_confirm(
     payload: TOTPConfirmRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.totp_confirm(payload=payload)
@@ -74,14 +70,12 @@ async def totp_disable(
     payload: TOTPAuthDisableRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.totp_disable(payload=payload)
@@ -96,14 +90,12 @@ async def email_tfa_confirm(
     payload: EmailTFAConfirmRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.email_confirm(payload=payload)
@@ -118,14 +110,12 @@ async def email_tfa_disable(
     payload: EmailTFADisableRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.email_disable(payload=payload)
@@ -141,14 +131,12 @@ async def sms_tfa_setup(
     payload: SMSTFASetupRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.sms_setup(payload=payload)
@@ -163,14 +151,12 @@ async def sms_tfa_confirm(
     payload: SMSTFAConfirmRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.sms_confirm(payload=payload)
@@ -185,14 +171,12 @@ async def sms_tfa_disable(
     payload: SMSTFADisableRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     tfaService = TFAServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return tfaService.sms_disable(payload=payload)

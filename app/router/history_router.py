@@ -8,7 +8,7 @@ from app.services.auth.user_verification import UserVerificationService
 from app.services import HistoryServices
 from app.utils import Helpers
 
-from app.schema.global_schema import GlobalRequest, GlobalResponse
+from app.schema.global_schema import GlobalResponse
 
 
 
@@ -24,27 +24,14 @@ async def all_transactions(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
-    access_token = Helpers.authorization(authorization)
-
-    # verify user
-    userVerificationService = UserVerificationService(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
-    )
-
-    user_id: str = userVerificationService.verify_access_token(access_token=access_token)   
-
     historyServices = HistoryServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
-    return historyServices.all_transactions(user_id)
+
+    return historyServices.all_transactions()
 
 
 
@@ -56,28 +43,14 @@ async def all_notifications(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
-    access_token = Helpers.authorization(authorization)
-
-    # verify user
-    userVerificationService = UserVerificationService(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
-    )
-
-    user_id: str = userVerificationService.verify_access_token(access_token=access_token)   
-
     historyServices = HistoryServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
     
-    return historyServices.all_notifications(user_id)
+    return historyServices.all_notifications()
 
 
 

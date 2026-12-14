@@ -3,7 +3,7 @@ from fastapi import HTTPException, status, Request, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import List
 
-from app.constants import AnsiColor, String
+from app.constants import AnsiColor, String, ENV
 
 from app.utils import Hashing, TimezoneHelpers
 from app.enums import KYCStatus
@@ -54,22 +54,47 @@ class AdminVerificationService(TokenGenerators):
             access_token = self.request.cookies.get("admin_access_token")
             refresh_token = self.request.cookies.get("admin_refresh_token")
 
-            if not access_token:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Access token not found."
-                )
+            payload: dict | None = self._decode_token(access_token) if access_token else None
+            refreshed_access_token = None
 
-            # access_token: str = authorization.split(" ")[1]
-            payload: dict = self._decode_token(access_token)
-            
-            if not payload:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_TOKEN
-                )
+            if not payload or payload.get("type") != "access":
+                refresh_payload = self._decode_token(refresh_token) if refresh_token else None
+                if not refresh_payload or refresh_payload.get("type") != "refresh":
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Access token expired or missing; refresh token is invalid or expired."
+                    )
 
-            if (payload.get("type") != "access"):
+                admin_id = refresh_payload.get("admin_id")
+                if not admin_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail=String.INVALID_TOKEN
+                    )
+
+                admin: AdminTable = self.db.query(AdminTable).filter(
+                    AdminTable.admin_id == admin_id
+                ).first()
+                if not admin:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=String.ADMIN_NOT_FOUND
+                    )
+                if not admin.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Admin account is inactive"
+                    )
+
+                refreshed_access_token = self._create_token(
+                    data={key: value for key, value in refresh_payload.items() if key not in {"exp", "type"}},
+                    token_type="access",
+                    expire_min=ENV.ACCESS_EXPIRE_MIN,
+                )
+                self.request.state.refreshed_admin_access_token = refreshed_access_token
+                return admin
+
+            if payload.get("type") != "access":
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.INVALID_TOKEN_TYPE

@@ -40,14 +40,12 @@ async def admin_login(
 async def admin_logout(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
-        request=request,
-        authorization=authorization
+        request=request
     )
 
     return adminManagementServices.admin_logout()
@@ -62,14 +60,12 @@ async def refresh_admin_token(
     payload: AdminRefreshTokenRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.refresh_admin_token(payload=payload)
@@ -103,14 +99,12 @@ async def update_own_profile(
     payload: AdminSelfUpdateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.update_own_profile(payload=payload)
@@ -125,14 +119,12 @@ async def create_admin(
     payload: AdminCreateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.create_admin(payload=payload)
@@ -146,7 +138,6 @@ async def create_admin(
 async def list_admins(
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db),
 
     page: int = Query(1, ge=1),
@@ -159,7 +150,6 @@ async def list_admins(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.update_own_profile(
@@ -180,14 +170,12 @@ async def update_admin(
     admin_id: str,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.update_admin(admin_id=admin_id)
@@ -203,14 +191,12 @@ async def reset_admin_password(
 
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.reset_admin_password(payload=payload)
@@ -226,14 +212,12 @@ async def delete_admin(
 
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return adminManagementServices.delete_admin(admin_id=admin_id)
@@ -248,7 +232,6 @@ async def change_own_password(
     payload: AdminPasswordUpdateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     adminManagementServices = AdminManagementServices(

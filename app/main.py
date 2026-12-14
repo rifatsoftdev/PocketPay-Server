@@ -27,17 +27,17 @@ from admin.router.access_router import admin_access_router
 
 from app.router.auth_router import auth_router
 from app.router.bank_router import bank_router
-# from app.router.bill_router import bill_router
+from app.router.bill_router import bill_router
 from app.router.country_router import country_router
 from app.router.dev_router import dev_router
 from app.router.donation_router import donation_router
-# from app.router.history_router import history_router
-# from app.router.notify_router import notyfy_router
-# from app.router.offer_router import offer_router
-# from app.router.qr_router import qr_router
-# from app.router.recharge_router import recharge_router
+from app.router.history_router import history_router
+from app.router.notify_router import notyfy_router
+from app.router.offer_router import offer_router
+from app.router.qr_router import qr_router
+from app.router.recharge_router import recharge_router
 from app.router.template_router import template_router
-# from app.router.settings_router import settings_router
+from app.router.settings_router import settings_router
 from app.router.tfa_router import tfa_router
 from app.router.user_router import user_router
 from app.router.wallet_router import wallet_router
@@ -59,7 +59,6 @@ async def lifespan(app: FastAPI):
             db=db,
             background_tasks=None,
             request=None,
-            authorization=None
         )
 
         if all([
@@ -123,6 +122,11 @@ app.add_middleware(
     UserAuthMiddleware,
     public_paths=[
         "/country/counties",
+        "/auth/new-access-token",
+        "/auth/register",
+        "/auth/verify-email-phone",
+        "/auth/login",
+        "/auth//login-verification",
     ],
     protected_prefixes=[
         "/bank",
@@ -137,6 +141,7 @@ app.add_middleware(
         "/tfa",
         "/user",
         "/wallet",
+        # "/auth"
     ]
 )
 
@@ -215,20 +220,20 @@ async def favicon():
 # Include routers
 app.include_router(admin_access_router, prefix="/admin", tags=["Admin Management"]) # check
 app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"])   # check
+app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
 
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])            # check
 app.include_router(bank_router, prefix="/bank", tags=["Bank Management"])           # check
-# app.include_router(bill_router, prefix="/bill", tags=["Bill Payment"])              # check
+app.include_router(bill_router, prefix="/bill", tags=["Bill Payment"])              # check
 app.include_router(country_router, prefix="/country", tags=["Countries"])           # check
 app.include_router(dev_router, prefix="/dev", tags=["Development"])                 # check
 app.include_router(donation_router, prefix="/donation", tags=["Donations"])         # check
-# app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
-# app.include_router(notyfy_router, prefix="/ws", tags=["Notifications"])             # check
-# app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check
-# app.include_router(qr_router, prefix="/qr", tags=["Mack QR"])                       # check
-# app.include_router(recharge_router, prefix="/recharge", tags=["Mobile Recharge"])   # check
+app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
+app.include_router(notyfy_router, prefix="/ws", tags=["Notifications"])             # check
+app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check
+app.include_router(qr_router, prefix="/qr", tags=["Mack QR"])                       # check
+app.include_router(recharge_router, prefix="/recharge", tags=["Mobile Recharge"])   # check
 app.include_router(template_router, prefix="", tags=["Templates"])                  # check
-# app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
 app.include_router(tfa_router, prefix="/tfa", tags=["Two-Factor Authentication"])   # check
 app.include_router(user_router, prefix="/user", tags=["User Data"])                 # check
 app.include_router(wallet_router, prefix="/wallet", tags=["Wallet"])                # check

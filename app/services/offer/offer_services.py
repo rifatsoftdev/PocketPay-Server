@@ -13,12 +13,10 @@ class OfferServices:
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
-        authorization: str
     ):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        self.authorization = authorization
 
     def _offer_to_dict(self, offer: OfferTable) -> dict:
         return {

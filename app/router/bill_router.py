@@ -32,14 +32,12 @@ async def get_bill_providers(
     search: Optional[str] = None,
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=200),
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     bill_service = BillServices(
         db=db,
         background_tasks=None,
         request=None,
-        authorization=authorization
     )
     
     return bill_service.get_bill_providers(
@@ -58,10 +56,9 @@ async def get_bill_providers(
 @bill_router.get("/providers/{category}")
 async def get_bill_categories(
     category: str, 
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
-    bill_service = BillServices(db=db, background_tasks=None, request=None, authorization=authorization)
+    bill_service = BillServices(db=db, background_tasks=None, request=None)
     return bill_service.get_bill_categories(category=category)
 
 
@@ -93,13 +90,12 @@ async def pay_bill(
 async def add_bill_provider(
     request: BillProviderCreateRequest, 
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     bill_service = BillServices(
         db=db, 
         background_tasks=background_tasks, 
-        request=None, authorization=authorization
+        request=None
     )
 
     return bill_service.add_bill_provider(request=request)

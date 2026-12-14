@@ -31,7 +31,6 @@ async def get_operators(
     request: Request,
     background_tasks: BackgroundTasks,
     country_code: str | None = None,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """Get all mobile operators."""
@@ -39,7 +38,6 @@ async def get_operators(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return rechargeServices.get_operators(country_code=country_code)
@@ -54,7 +52,6 @@ async def mobile_recharge(
     payload: MobileRechargeRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """Pay bill endpoint."""
@@ -62,7 +59,6 @@ async def mobile_recharge(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return rechargeServices.mobile_recharge(payload=payload)
@@ -77,7 +73,6 @@ async def add_new_operator(
     payload: NewOperatorRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     """Add new mobile operator."""
@@ -86,7 +81,6 @@ async def add_new_operator(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return rechargeServices.add_new_operator(payload=payload)
@@ -101,7 +95,6 @@ async def deactivate_operator(
     payload: OperatorDeactivateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     
@@ -109,7 +102,6 @@ async def deactivate_operator(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return rechargeServices.deactivate_operator(payload=payload)
@@ -122,7 +114,6 @@ async def activate_operator(
     payload: OperatorActivateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    authorization: str = Header(None),
     db: Session = Depends(get_db)
 ):
     
@@ -130,7 +121,6 @@ async def activate_operator(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return rechargeServices.activate_operator(payload=payload)

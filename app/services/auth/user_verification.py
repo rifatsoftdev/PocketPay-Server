@@ -60,6 +60,12 @@ class UserVerificationService(TokenGenerators):
             device_type: str = self.request.headers.get("X-Device-Type")
             platform: str = self.request.headers.get("X-Platform")
 
+            if (not device_uuid or not device_name or not device_type or not platform):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="X-Device-UUID, X-Device-Name, X-Device-Type, X-Platform Required on headre."
+                )
+
             if not authorization:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,

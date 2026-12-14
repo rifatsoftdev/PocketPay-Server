@@ -5,7 +5,7 @@ from app.constants import AnsiColor, String
 from app.core.database import get_db
 from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
-from app.utils.helpers import utc6dhaka
+from app.utils import utcnow
 from app.services import OfferServices
 
 
@@ -21,13 +21,11 @@ async def get_offers(
     request: Request,
     include_expired: bool = Query(False),
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
     offerServices = OfferServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return offerServices.list_offers(include_expired=include_expired)
@@ -43,13 +41,11 @@ async def get_offer(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
     offerServices = OfferServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return offerServices.get_offer(offer_id=offer_id)
@@ -65,13 +61,11 @@ async def add_offer(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
     offerServices = OfferServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return offerServices.create_offer(payload=payload)
@@ -87,13 +81,11 @@ async def edit_offer(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
     offerServices = OfferServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return offerServices.update_offer(payload=payload)
@@ -109,13 +101,11 @@ async def delete_offer(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str = Header(None)
 ):
     offerServices = OfferServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-        authorization=authorization
     )
 
     return offerServices.delete_offer(offer_id=offer_id)

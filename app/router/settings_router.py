@@ -12,7 +12,9 @@ from app.models.admin_table import AdminPermissions
 from app.services.settings.settings_services import SettingsServices
 from app.schema import GlobalResponse
 
+
 settings_router = APIRouter()
+
 templates = Jinja2Templates(directory="templates")
 admin_auth = AdminAuth(db=None) # Initialize with None, will be used in dependencies
 
