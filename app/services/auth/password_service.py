@@ -18,14 +18,13 @@ from app.services.notification.noticication_services import NotificationServices
 templates = Jinja2Templates(directory="templates")
 
 
-class PasswordService(TokenGenerators):
+class PasswordService():
     def __init__(
         self,
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
     ):
-        super().__init__(db)
         self.db = db
         self.background_tasks = background_tasks
         self.request = request

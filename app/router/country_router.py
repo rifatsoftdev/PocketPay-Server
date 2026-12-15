@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Request, Header
+from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 
 # from app.enums import NotificationType
-from app.schema import GlobalResponse, NewCountryRequest, DisableCountryRequest
+from app.schema import NewCountryRequest, DisableCountryRequest
 from app.services import CountryService
 
 

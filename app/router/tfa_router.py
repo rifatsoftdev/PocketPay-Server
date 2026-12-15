@@ -1,5 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Header
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, BackgroundTasks
 from fastapi.requests import Request
 from sqlalchemy.orm import Session
 
@@ -10,11 +9,7 @@ from app.schema import (
     EmailTFAConfirmRequest, EmailTFADisableRequest,
     SMSTFASetupRequest, SMSTFAConfirmRequest, SMSTFADisableRequest,
 )
-from app.services import (
-    GoogleOauth, TFAServices,
-    RegistrationService,
-    PasswordService, AccountServices
-)
+from app.services import TFAServices
 
 
 

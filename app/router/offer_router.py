@@ -1,11 +1,8 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from app.constants import AnsiColor, String
 from app.core.database import get_db
-from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
-from app.utils import utcnow
 from app.services import OfferServices
 
 

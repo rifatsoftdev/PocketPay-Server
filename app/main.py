@@ -16,7 +16,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 
 from app.core.database import SessionLocal
-from app.core.logger_config import logger
+from app.core.logger import logger
 from app.core.redis import redis_client
 from app.constants import ENV
 from app.schema.global_schema import GlobalResponse
@@ -101,7 +101,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="PocketPay API",
     description="A complete digital wallet and payment solution",
-    version=ENV.VERSION,
+    version=ENV.SERVER_VERSION,
     docs_url="/docs",
     lifespan=lifespan,
 )
@@ -130,9 +130,8 @@ app.add_middleware(
     public_paths=[
         "/country/counties",
 
-        "/auth/new-access-token",
         "/auth/register",
-        "/auth/verify-email-phone",
+        "/auth/register-verification",
         "/auth/login",
         "/auth/login-verification",
         "/auth/refresh-access-token",
@@ -209,7 +208,7 @@ async def root(request: Request):
         message="Welcome to PocketPay API",
         data={
             "app": "PocketPay",
-            "version": ENV.VERSION,
+            "version": ENV.SERVER_VERSION,
             "description": "A complete digital wallet and payment solution"
         }
     )

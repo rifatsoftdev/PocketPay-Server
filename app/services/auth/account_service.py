@@ -14,20 +14,20 @@ from app.schema import (
     FCMTokenRequest, AccessTokenRequest, LoginVerificationRequest
 )
 from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
-from app.dependencies.email_serivce import EmailSent
+from app.integrations.email.smtp_email import SMTPEmail
 from app.services.redis_manager import redis_manager
 
 from app.services.auth.user_verification import UserVerificationService
 from app.services.auth.otp_service import OTPService
 
 from app.services.auth.user_repository import UserRepository
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
 
 
-class AccountServices(OTPService, UserRepository, TokenGenerators):
+class AccountServices(OTPService, UserRepository):
     def __init__(
         self,
         db: Session,
@@ -41,7 +41,6 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             request=request,
         )
         UserRepository.__init__(self, db)
-        TokenGenerators.__init__(self, db)
 
     @staticmethod
     def _normalize_tfa_method(method_type) -> str:
@@ -91,7 +90,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
           <p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>
         </body></html>
         """
-        return EmailSent().send_email(email_address, "Your PocketPay login OTP", body)
+        return SMTPEmail().send_email(email_address, "Your PocketPay login OTP", body)
 
     async def login(
         self, 
@@ -115,8 +114,8 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             platform: str = self.request.headers.get("X-Platform")
 
             user: AccountTable = self.check_user_already_exists(
-                email=email_address,
-                phone=phone_number,
+                email_address=email_address,
+                phone_number=phone_number,
                 country_code=country_code
             )
             
@@ -149,35 +148,31 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
             if not Hashing.verify_password(user_password, user.password_hash):
                 raise HTTPException(
-                    status_code=401,
+                    status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.INVALID_PASSWORD
                 )
 
             if not user.email_address:
-                raise HTTPException(status_code=400, detail="Email address is required for login verification")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Email address is required for login verification"
+                )
 
-            otp = Generators.generate_otp()
+            otp: str = Generators.generate_otp()
             nonce = uuid.uuid4().hex
+            tokenService = TokenService()
 
-            otp_token = self._create_token(
-                token_type="otp_token",
-                expire_min=ENV.OTP_TOKEN_EXPIRE_MIN,
-                data={
-                    "account_id": user.account_id,
-                    "email_address": user.email_address,
-                    "device_uuid": device_uuid,
-                    "device_name": device_name,
-                    "device_type": device_type,
-                    "platform": platform,
-                    "method": OTPMethod.EMAIL.value,
-                    "purpose": OTPPurpose.LOGIN.value,
-                    "nonce": nonce,
-                }
+            otp_token = tokenService.create_otp_verification_token(
+                challenge_id=nonce,
+                account_id=user.account_id,
+                purpose=OTPPurpose.LOGIN.value,
+                channel=OTPMethod.EMAIL.value
             )
+
             await redis_manager.set(
                 key=f"login_otp:{user.email_address}",
                 value=otp,
-                expire=ENV.OTP_TOKEN_EXPIRE_MIN * 60
+                expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60
             )
             self.background_tasks.add_task(self._send_login_otp_email, user.email_address, otp)
 
@@ -210,77 +205,98 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     async def login_verification(
         self,
         payload: LoginVerificationRequest
     ) -> GlobalResponse:
         try:
-            token_data = self._decode_token(payload.otp_token)
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
 
-            if not token_data or token_data.get("type") != "otp_token":
-                raise HTTPException(status_code=401, detail="Invalid or expired OTP token")
+            tokenService = TokenService()
+            
+            token_data: dict = tokenService.decode_token(payload.otp_token)
+
+            if not token_data or token_data.get("type") != "otp_verification":
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or expired OTP token"
+                )
 
             if token_data.get("purpose") != OTPPurpose.LOGIN.value:
-                raise HTTPException(status_code=400, detail="Invalid OTP purpose")
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid OTP purpose"
+                )
             
-            if token_data.get("method") != OTPMethod.EMAIL.value:
-                raise HTTPException(status_code=400, detail="Login OTP must be verified by email")
+            if token_data.get("channel") != OTPMethod.EMAIL.value:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Login OTP must be verified by email"
+                )
 
-            account_id = token_data.get("account_id")
-            email_address = token_data.get("email_address")
-            device_uuid = token_data.get("device_uuid")
-            
-            # Device details are bound into the signed OTP token during login;
-            # the client only needs to return the token, email, and OTP here.
-            if (not account_id or not email_address or not device_uuid
-                    or email_address.lower() != payload.email_address.lower()):
-                raise HTTPException(status_code=401, detail="OTP verification details do not match")
+            account_id: str = token_data.get("sub")
 
             user: AccountTable = self.db.query(AccountTable).filter(
-                AccountTable.account_id == account_id,
-                AccountTable.email_address == email_address
+                AccountTable.account_id == account_id
             ).first()
 
             if not user:
-                raise HTTPException(status_code=404, detail=String.USER_NOT_FOUND)
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=String.USER_NOT_FOUND
+                )
 
             settings: SettingsTable = user.settings
 
             if not settings:
-                raise HTTPException(status_code=404, detail=String.SETTINGS_NOT_FOUND)
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=String.SETTINGS_NOT_FOUND
+                )
             
             if settings.account_locked:
-                raise HTTPException(status_code=401, detail=String.ACCOUNT_LOCKED)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.ACCOUNT_LOCKED
+                )
 
-            otp_key = f"login_otp:{email_address}"
-
-            otp_hash = await redis_manager.get(otp_key)
+            otp_key: str = f"login_otp:{user.email_address}"
+            otp_hash: str = await redis_manager.get(otp_key)
 
             if not otp_hash:
-                raise HTTPException(status_code=401, detail=String.TIME_LIMET_EXPAIRE)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.TIME_LIMET_EXPAIRE
+                )
             
             if payload.otp != otp_hash:
-                raise HTTPException(status_code=401, detail=String.INVALID_OTP)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.INVALID_OTP
+                )
 
             ip_address = self.request.client.host if self.request.client else None
             session_id = str(uuid.uuid4())
 
-            token_claims = {
-                "account_id": user.account_id,
-                "session_id": session_id,
-                "device_uuid": device_uuid,
-            }
-            access_token = self._create_token(
-                data=token_claims,
-                token_type="access",
-                expire_min=ENV.ACCESS_EXPIRE_MIN
+            access_token: str = tokenService.create_access_token(
+                account_id=account_id,
+                token_id="",
+                session_id=session_id
             )
-            refresh_token = self._create_token(
-                data=token_claims,
-                token_type="refresh",
-                expire_day=ENV.REFRESH_EXPIRE_MIN
+            refresh_token: str = tokenService.create_refresh_token(
+                token_id="",
+                account_id=account_id,
+                session_id=session_id,
+                device_uuid=device_uuid
             )
 
             session = SessionTable(
@@ -288,9 +304,9 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                 account_id=user.account_id,
                 fcm_token=None,
                 device_uuid=device_uuid,
-                device_name=token_data.get("device_name"),
-                device_type=token_data.get("device_type"),
-                platform=token_data.get("platform"),
+                device_name=device_name,
+                device_type=device_type,
+                platform=platform,
                 last_ip_address=ip_address,
                 is_login=True,
                 otp_verified=True
@@ -308,7 +324,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
                     "access_token": access_token,
                     "refresh_token": refresh_token,
                     "token_type": "bearer",
-                    "expires_in": ENV.ACCESS_EXPIRE_MIN,
+                    "expires_in": ENV.JWT_ACCESS_EXPIRE_MIN,
                     "email_address": user.email_address,
                     "phone_number": f"{user.country_code or ''}{user.phone_number or ''}",
                 }
@@ -320,7 +336,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def logout(self) -> GlobalResponse:
         try:
@@ -349,7 +368,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             ).first()
 
             if not session:
-                raise HTTPException(status_code=404, detail=String.SESSION_NOT_FOUND)
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=String.SESSION_NOT_FOUND
+                )
             
             session.is_login = False
             session.fcm_token = None
@@ -370,7 +392,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def logout_all(self):
         try:
@@ -401,9 +426,12 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
         except Exception as e:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
-    def get_new_access_token(self, payload: AccessTokenRequest) -> GlobalResponse:
+    def refresh_access_token(self, payload: AccessTokenRequest) -> GlobalResponse:
         try:
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
@@ -413,44 +441,50 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             # user: AccountTable = self.request.state.user
             refresh_token = payload.refresh_token
 
-            payload: dict = self._decode_token(refresh_token)
+            tokenService = TokenService()
+
+            payload: dict = tokenService.decode_token(refresh_token)
             
             # check token if expired payload is Null
             if payload == None:
                 raise HTTPException(
-                    status_code=401,
-                    detail="Refresh token expired"
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.REFRESH_TOKEN_EXPIRED
                 )
             
             # check token type
             if payload.get("type") != "refresh":
-                raise HTTPException(status_code=401, detail="Invalid token")
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid token"
+                )
 
             session: SessionTable = self.db.query(SessionTable).filter(
-                SessionTable.account_id == payload.get("account_id"),
+                SessionTable.account_id == payload.get("sub"),
                 SessionTable.device_uuid == device_uuid,
                 SessionTable.device_name == device_name,
                 SessionTable.device_type == device_type,
                 SessionTable.platform == platform,
+                SessionTable.is_login == True,
             ).first()
 
             if (not session):
                 raise HTTPException(
-                    status_code=404,
+                    status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.SESSION_NOT_FOUND
                 )
 
             if (not session.is_login or not session.otp_verified):
-                raise HTTPException(status_code=401, detail=String.USER_NOT_LOGIN)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.USER_NOT_LOGIN
+                )
 
             
-
-            access_token = self._create_token(
-                expire_min=ENV.ACCESS_EXPIRE_MIN,
-                data={
-                    "account_id": payload.get("user_id"),
-                    "email_address": payload.get("email_address")
-                }
+            access_token: str = tokenService.create_access_token(
+                token_id="",
+                account_id=payload.get("sub"),
+                session_id=payload.get("sid"),
             )
 
             return GlobalResponse(
@@ -467,7 +501,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
     
     def receive_fcm_token(self, payload: FCMTokenRequest) -> GlobalResponse:
         try:
@@ -511,7 +548,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def delete_account(self, payload: DeleteAccountRequest):
         try:
@@ -535,7 +575,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
             ).first()
 
             if existing_request:
-                raise HTTPException(status_code=409, detail="Delete request already submitted")
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Delete request already submitted"
+                )
 
             # schedule deletion (not immediate)
             scheduled_delete_at = TimezoneHelpers.utcnow() + timedelta(days=7)
@@ -609,7 +652,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
         except Exception as e:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     # def cancel_delete_account(self, payload: CancelDeleteAccountRequest) -> GlobalResponse:
     #     try:
@@ -635,7 +681,7 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
 
     #         if not delete_request:
     #             raise HTTPException(
-    #                 status_code=404,
+    #                 status_code=status.HTTP_404_NOT_FOUND,
     #                 detail="Delete request not found"
     #             )
 
@@ -662,7 +708,10 @@ class AccountServices(OTPService, UserRepository, TokenGenerators):
     #     except Exception as e:
     #         self.db.rollback()
     #         print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-    #         raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            # raise HTTPException(
+            #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            #         detail=String.SERVER_ERROR
+            #     )
 
 
 

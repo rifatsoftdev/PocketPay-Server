@@ -7,11 +7,11 @@ from app.utils import Hashing, TimezoneHelpers
 from app.enums import KYCStatus
 from app.models import SettingsTable, SessionTable, KYCTable, AccountTable
 
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 
 
 
-class UserVerificationService(TokenGenerators):
+class UserVerificationService():
     def __init__(
         self,
         db: Session = None,
@@ -21,7 +21,6 @@ class UserVerificationService(TokenGenerators):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        super().__init__(self.db)
     
     # def verify_app_token(
     #     self,
@@ -79,7 +78,8 @@ class UserVerificationService(TokenGenerators):
                 )
 
             access_token: str = authorization.split(" ")[1]
-            payload: dict = self._decode_token(access_token)
+            tokenService = TokenService()
+            payload: dict = tokenService.decode_token(access_token, "pocketpay-api", "pocketpay.dting.online")
             
             if not payload:
                 raise HTTPException(
@@ -94,7 +94,7 @@ class UserVerificationService(TokenGenerators):
                 )
 
             user: AccountTable = self.db.query(AccountTable).filter(
-                AccountTable.account_id == payload.get("account_id")
+                AccountTable.account_id == payload.get("sub")
             ).first()
 
             if not user:

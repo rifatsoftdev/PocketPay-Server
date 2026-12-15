@@ -18,7 +18,7 @@ from app.schema.auth_schemas import DeleteAccountRequest
 from admin.schema.admin_schema import *
 from app.services.auth.token_service import TokenGenerators
 
-from app.core.logger_config import logger
+from app.core.logger import logger
 
 
 
@@ -81,7 +81,7 @@ class AdminManagementServices(TokenGenerators):
 
             # Current SQLite schema keeps one admin session row per admin_id.
             # Reuse it on repeated login instead of inserting a duplicate admin_id.
-            session = self.db.query(SessionTable).filter(
+            session: SessionTable = self.db.query(SessionTable).filter(
                 SessionTable.admin_id == admin.admin_id,
                 SessionTable.device_uuid == device_uuid,
                 SessionTable.device_name == device_name,
@@ -116,7 +116,7 @@ class AdminManagementServices(TokenGenerators):
             # Generate tokens
             access_token = self._create_token(
                 token_type="access",
-                expire_min=ENV.OTP_TOKEN_EXPIRE_MIN,
+                expire_min=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
                 data={
                     "admin_id": admin.admin_id,
                     "email_address": admin.email_address,
@@ -127,7 +127,7 @@ class AdminManagementServices(TokenGenerators):
         
             refresh_token = self._create_token(
                 token_type="refresh",
-                expire_min=ENV.REFRESH_EXPIRE_MIN,
+                expire_min=ENV.JWT_REFRESH_EXPIRE_DAY,
                 data={
                     "admin_id": admin.admin_id,
                     "email_address": admin.email_address,
@@ -422,12 +422,12 @@ class AdminManagementServices(TokenGenerators):
     def create_admin(self, payload: AdminCreateRequest) -> GlobalResponse:
         try:
             # Check if email already exists
-            existing_admin = self.db.query(AdminTable).filter(AdminTable.email == payload.email).first()
+            existing_admin = self.db.query(AdminTable).filter(AdminTable.email_address == payload.email).first()
             if existing_admin:
                 raise HTTPException(status_code=409, detail="Admin with this email already exists")
             
             # Create new admin
-            admin_id = Generators.generate_user_id()  # Using same generator for admin IDs
+            admin_id = Generators.generate_id("admin")  # Using same generator for admin IDs
             password_hash = Hashing.create_hash(payload.password)
             
             new_admin = AdminTable(
@@ -449,7 +449,7 @@ class AdminManagementServices(TokenGenerators):
             ip = self.request.client.host
             
             # Log the creation
-            new_notification = AdminSessionTable(
+            new_notification = SessionTable(
                 admin_id=admin_id,
                 session_id=f"created_by_{new_admin.admin_id}",
                 device_uuid=None,

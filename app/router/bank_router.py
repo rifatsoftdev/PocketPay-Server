@@ -1,31 +1,12 @@
-from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Request, Header
+from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
-from typing import List
-from decimal import Decimal
 
-from app.constants.string import String
-from app.constants.colors import AnsiColor
-from app.constants.env import ENV
+from app.constants import String, AnsiColor, ENV
 
 from app.core.database import get_db
 
-from app.enums.transactions_enum import TransactionType, TransactionStatus, TransactionDirection
-from app.enums.notification_enum import NotificationType
-
-from app.enums import PaymentMethods, ActivityStatus
-
-from app.models.bank_table import BankTable
-from app.models.wallet_table import WalletTable
-from app.models.transaction_table import TransactionTable
-
 from app.schema.bank_schema import BankListOutResponse, PocketToBankRequest, BankToPocketRequest
-from app.schema.global_schema import GlobalResponse
-
-from app.services.auth.user_verification import UserVerificationService
-from app.utils.generators import Generators
 from app.services.notification.noticication_services import NotificationServices, NotificationData
-from app.utils import TimezoneHelpers
-
 from app.services import BankServises
 
 

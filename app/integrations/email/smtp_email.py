@@ -4,18 +4,13 @@ from email.mime.text import MIMEText
 from app.constants import AnsiColor, ENV
 
 
-
-
 class SMTPEmail:
     def __init__(self):
-        self.EMAIL_ADDRESS = ENV.EMAIL_ADDRESS
-        self.EMAIL_PASSWORD = ENV.EMAIL_PASSWORD
+        self.EMAIL_ADDRESS = ENV.SMTP_EMAIL_ADDRESS
+        self.EMAIL_PASSWORD = ENV.SMTP_EMAIL_PASSWORD
         self.SMTP_SERVER = ENV.SMTP_SERVER
         self.SMTP_PORT = ENV.SMTP_PORT
 
-        # print(f"{self.EMAIL_ADDRESS} {self.EMAIL_PASSWORD} {self.SMTP_SERVER} {self.SMTP_PORT}")
-
-    # Send OTP via Email
     def send_email(
         self,
         to_email: str,
@@ -38,3 +33,4 @@ class SMTPEmail:
         except Exception as e:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             return False
+

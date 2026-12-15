@@ -1,12 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, Request, Header
+from fastapi import APIRouter, Depends, WebSocket, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String
 from app.schema import PaymentRequest, GlobalResponse
-from app.models import DevTable
 from app.enums import TransactionType, TransactionStatus, TransactionDirection
-from app.utils import Generators, utcnow
-from app.services.auth.user_verification import UserVerificationService
 from app.services.dev.developer_services import DeveloperServices
 
 from app.core.database import get_db, SessionLocal

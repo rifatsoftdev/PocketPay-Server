@@ -1,21 +1,10 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Request, Header
+from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 
-from app.enums.notification_enum import NotificationType
-
-from app.schema.recharge_schemas import OperatorResponse, MobileRechargeRequest, NewOperatorRequest, OperatorDeactivateRequest, OperatorActivateRequest
-from app.schema.global_schema import GlobalResponse
-
-from app.utils.generators import Generators
-from app.services.auth.user_verification import UserVerificationService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.schema.recharge_schemas import MobileRechargeRequest, NewOperatorRequest, OperatorDeactivateRequest, OperatorActivateRequest
 from app.services import RechargeServices
-from app.services.wallet.wallet_service import WalletService
-
-from app.enums import ActivityStatus, TransactionType, TransactionStatus, TransactionDirection, PaymentMethods
-from app.models import WalletTable, TransactionTable, MobileOperatorTable
 
 
 

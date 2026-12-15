@@ -15,10 +15,10 @@ from app.services.notification.noticication_services import NotificationServices
 from app.services.auth.user_repository import UserRepository
 from app.services.redis_manager import redis_manager
 
+from app.integrations.email.smtp_email import SMTPEmail
+
 
 def send_registration_otp_email(email_address: str, otp: str) -> bool:
-    from app.dependencies.email_serivce import EmailSent
-
     body = f"""
     <html>
       <body style="font-family: Arial, sans-serif; color: #333;">
@@ -29,7 +29,7 @@ def send_registration_otp_email(email_address: str, otp: str) -> bool:
       </body>
     </html>
     """
-    return EmailSent().send_email(
+    return SMTPEmail().send_email(
         to_email=email_address,
         subject="Your PocketPay OTP code",
         body=body
@@ -74,8 +74,8 @@ class RegistrationService(WalletService, UserRepository):
 
             # cleck Alrady exist
             user: AccountTable = self.check_user_already_exists(
-                email=payload.email_address,
-                phone=payload.phone_number,
+                email_address=payload.email_address,
+                phone_number=payload.phone_number,
                 country_code=payload.country_code
             )
 
@@ -147,7 +147,7 @@ class RegistrationService(WalletService, UserRepository):
                     "phone": payload.country_code+payload.phone_number
                 },
                 next_step={
-                    "api": "auth/phone_email_verify",
+                    "api": "auth/register-verification",
                     "methode": "POST",
                     "payload": {
                         "registration_id": "str",
@@ -166,7 +166,7 @@ class RegistrationService(WalletService, UserRepository):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    async def phone_email_verify(
+    async def register_verification(
         self,
         payload: PhoneEmailVerificationRequest
     ):
@@ -232,14 +232,18 @@ class RegistrationService(WalletService, UserRepository):
 
             return GlobalResponse(
                 success=True,
-                message="Verification successful. Your account has been created.",
+                message="Verification successful. Your account has been created. Please Login to continue.",
                 data={
-                    "account_id": created_user.account_id,
-                    "access_token": None,
-                    "refresh_token": None
+                    "account_id": created_user.account_id
                 },
                 next_step={
-                    
+                    # "api": "auth/login",
+                    # "methode": "POST",
+                    # "payload": {
+                    #     "email_address": "str",
+                    #     "phone_otp": "str",
+                    #     "email_otp": "str"
+                    # }
                 }
             )
 

@@ -1,0 +1,92 @@
+import pytest
+
+
+@pytest.mark.parametrize(
+    "method, path",
+    [
+        ("get", "/bank/banks"),
+        ("post", "/bank/pocket2bank"),
+        ("post", "/bank/bank2pocket"),
+        ("get", "/bill/providers"),
+        ("get", "/bill/providers/electricity"),
+        ("post", "/bill/pay-bill"),
+        ("post", "/bill/new-provider"),
+        ("post", "/country/add-new-country"),
+        ("put", "/country/country-edit/1"),
+        ("post", "/country/inactive-country"),
+        ("post", "/country/active-country"),
+        ("post", "/dev/make-payment"),
+        ("post", "/dev/request-developer"),
+        ("post", "/dev/cancel-developer"),
+        ("get", "/donation/organization"),
+        ("post", "/donation/donate"),
+        ("post", "/donation/new-organization"),
+        ("post", "/donation/remove-organization"),
+        ("put", "/donation/organization-edit/1"),
+        ("get", "/offer/offers"),
+        ("get", "/offer/offers/1"),
+        ("post", "/offer/add-offer"),
+        ("put", "/offer/edit-offer"),
+        ("delete", "/offer/delete-offer/1"),
+        ("post", "/qr/generate-qr"),
+        ("get", "/recharge/operators"),
+        ("post", "/recharge/recharge"),
+        ("post", "/recharge/new-operator"),
+        ("post", "/recharge/deactivate-operator"),
+        ("post", "/recharge/activate-operator"),
+        ("post", "/tfa/totp-tfa-setup"),
+        ("post", "/tfa/totp-tfa-confirm"),
+        ("post", "/tfa/totp-tfa-disable"),
+        ("post", "/tfa/email-tfa-confirm"),
+        ("post", "/tfa/email-tfa-disable"),
+        ("post", "/tfa/sms-tfa-setup"),
+        ("post", "/tfa/sms-tfa-confirm"),
+        ("post", "/tfa/sms-tfa-disable"),
+        ("post", "/auth/logout"),
+        ("post", "/auth/logout-all"),
+        ("post", "/auth/send-otp"),
+        ("post", "/auth/verify-otp"),
+        ("post", "/auth/send-fcm-token"),
+        ("post", "/auth/reset-password"),
+        ("get", "/auth/reset-password/test-token"),
+        ("post", "/auth/set-password"),
+        ("post", "/auth/delete-account"),
+        ("post", "/auth/change-password"),
+        ("post", "/auth/link-google"),
+        ("get", "/admin/dashboard/stats"),
+        ("get", "/admin/users-list"),
+        ("get", "/admin/transactions-list"),
+        ("get", "/admin/transactions/1"),
+        ("post", "/admin/transactions/1/cancel"),
+        ("get", "/admin/wallets-list"),
+        ("get", "/admin/list-kyc-request"),
+        ("get", "/admin/kyc-request-details/1"),
+        ("post", "/admin/update-kyc-request"),
+        ("post", "/admin/users/1/notify"),
+        ("get", "/admin/delete-account-requests-list"),
+        ("post", "/admin/delete-account-requests/1/approve"),
+        ("post", "/admin/delete-account-requests/1/reject"),
+        ("post", "/admin/logout"),
+        ("post", "/admin/refresh-access-token"),
+        ("get", "/admin/profile-data"),
+        ("put", "/admin/profile"),
+        ("post", "/admin/create"),
+        ("get", "/admin/list"),
+        ("put", "/admin/1"),
+        ("post", "/admin/1/reset-password"),
+        ("delete", "/admin/1"),
+        ("post", "/admin/change-password"),
+        ("get", "/admin/users/1"),
+    ],
+)
+def test_api_requires_authentication(client, method, path):
+    response = getattr(client, method)(path)
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/auth/google-login", "/admin/login"])
+def test_public_login_apis_require_request_data(client, path):
+    response = client.post(path, json={})
+
+    assert response.status_code == 422

@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.constants import String, AnsiColor
 from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
-from app.schema import PaymentRequest, GlobalResponse
+from app.schema import SessionUserResponse, GlobalResponse
 from app.models import DevTable, NotificationTable, AccountTable, TransactionTable
 from app.utils import Generators, Helpers
 
@@ -152,18 +152,14 @@ class HistoryServices:
 
     def transaction_details(self, transaction_id: str) -> GlobalResponse:
         try:
-            access_token = Helpers.authorization(self.authorization)
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
 
-            user_verification_service = UserVerificationService(
-                db=self.db,
-                background_tasks=self.background_tasks,
-                request=self.request,
-                authorization=self.authorization
-            )
-
-            user_id: str = user_verification_service.verify_access_token(access_token=access_token)
-
-            tx = self.db.query(TransactionTable).filter(
+            tx: TransactionTable = self.db.query(TransactionTable).filter(
                 TransactionTable.transaction_id == transaction_id
             ).first()
 
@@ -180,15 +176,14 @@ class HistoryServices:
                     "transaction_id": tx.transaction_id,
                     "transaction_type": tx.transaction_type.value,
                     "method": tx.method.value,
-                    "sender_user_id": tx.sender_user_id,
-                    "receiver_user_id": tx.receiver_user_id,
-                    "sender_account": tx.sender_account,
-                    "receiver_account": tx.receiver_account,
+                    "sender_user_id": tx.sender_account_id,
+                    "receiver_user_id": tx.receiver_account_id,
+                    "receiver_account": tx.amount,
                     "currency": tx.currency,
                     "amount": float(tx.amount) if tx.amount is not None else None,
                     "service_charge": float(tx.service_charge) if tx.service_charge is not None else None,
                     "reference": tx.reference,
-                    "direction": tx.direction.value,
+                    # "direction": tx.direction.value,
                     "status": tx.status.value,
                     "created_at": tx.created_at.isoformat() if tx.created_at else None
                 }
@@ -201,4 +196,31 @@ class HistoryServices:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-
+    def all_session(self) -> GlobalResponse:
+            try:
+                user_agent: str = self.request.headers.get("User-Agent")
+                device_uuid: str = self.request.headers.get("X-Device-UUID")
+                device_name: str = self.request.headers.get("X-Device-Name")
+                device_type: str = self.request.headers.get("X-Device-Type")
+                platform: str = self.request.headers.get("X-Platform")
+                user: AccountTable = self.request.state.user
+                
+                sessions = [
+                    SessionUserResponse.model_validate(session)
+                    for session in user.sessions
+                ]
+                
+                return GlobalResponse(
+                    success=True,
+                    message="All transactions fetched successfully",
+                    data={
+                        "session": sessions
+                    }
+                )
+            
+            except HTTPException:
+                raise
+    
+            except Exception as e:
+                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+                raise HTTPException(status_code=500, detail=String.SERVER_ERROR)

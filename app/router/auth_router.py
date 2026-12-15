@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Header, status
+from fastapi import APIRouter, Depends, BackgroundTasks, status
 from fastapi.responses import HTMLResponse
 from fastapi.requests import Request
 from sqlalchemy.orm import Session
@@ -46,7 +46,7 @@ async def register(
 
 # ==============================================================================
 
-@auth_router.post("/verify-email-phone", response_model=GlobalResponse, status_code=status.HTTP_201_CREATED)
+@auth_router.post("/register-verification", response_model=GlobalResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: PhoneEmailVerificationRequest,
     request: Request,
@@ -59,7 +59,7 @@ async def register(
         request=request,
     )
 
-    return await registrationService.phone_email_verify(payload=payload)
+    return await registrationService.register_verification(payload=payload)
 
 
 
@@ -239,7 +239,7 @@ async def access_token(
         request=request
     )
 
-    return accountServices.get_new_access_token(payload=payload)
+    return accountServices.refresh_access_token(payload=payload)
 
 
 

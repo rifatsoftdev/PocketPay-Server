@@ -5,7 +5,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.database import SessionLocal
 from app.constants import AnsiColor, String, ENV
 from app.models import AccountTable
-from app.services.auth.admin_verification import AdminVerificationService
+from app.services.admin.admin_verification import AdminVerificationService
 
 
 class AdminAuthMiddleware(BaseHTTPMiddleware):

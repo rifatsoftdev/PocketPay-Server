@@ -16,17 +16,17 @@ class UserRepository:
 
     def check_user_already_exists(
             self,
-            email: str = None,
-            phone: str = None,
+            email_address: str = None,
+            phone_number: str = None,
             country_code: str = None
         ) -> AccountTable | None:
             filters = []
     
-            if email:
-                filters.append(AccountTable.email_address == email)
+            if email_address:
+                filters.append(AccountTable.email_address == email_address)
     
-            if phone:
-                phone_filter = AccountTable.phone_number == phone
+            if phone_number:
+                phone_filter = AccountTable.phone_number == phone_number
     
                 if country_code:
                     phone_filter = phone_filter & (AccountTable.country_code == country_code)
@@ -89,25 +89,11 @@ class UserRepository:
             self.db.add(wallet)
             self.db.flush()
             
-    
             # create settings
             settings = SettingsTable(account_id=account_id)
             self.db.add(settings)
             self.db.flush()
         
-            # create session
-            # session = SessionTable(
-            #     account_id=account_id,
-            #     fcm_token=None,
-            #     access_token_hash=None,
-            #     refresh_token_hash=None,
-            #     device_uuid=device_uuid,
-            #     device_id=device_id,
-            #     last_ip_address=ip
-            # )
-            # self.db.add(session)
-            # self.db.flush()
-    
             return account
     
         

@@ -1,11 +1,9 @@
-from fastapi import APIRouter, Header, Request, HTTPException, status
+from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import  RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from app.utils.helpers import Helpers
-from app.schema import GlobalResponse
 
 
 template_router = APIRouter()

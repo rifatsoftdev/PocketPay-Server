@@ -12,6 +12,7 @@ class String:
     INVALID_PHONE_NUMBER = "Invalid Phone Number"
     WALLET_NOT_FOUND = "Wallet Not Found"
     INVALID_TOKEN = "Invalid Token"
+    REFRESH_TOKEN_EXPIRED = "Refresh Token Expired"
     ACCOUNT_LOCKED = "Account Locked"
     SESSION_NOT_FOUND = "Session Not Found"
     OTP_NOT_VERIFIED = "OTP Not Verified"

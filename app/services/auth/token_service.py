@@ -1,66 +1,133 @@
-from fastapi import HTTPException, Request, BackgroundTasks
-from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from jose import JWTError, jwt
 
-from app.constants import ENV, String, AnsiColor
-from app.schema import AccessTokenRequest, GlobalResponse, FCMTokenRequest
-from app.models import SessionTable, AccountTable
-from app.utils import Hashing
+from app.constants import ENV
 
 
 class TokenGenerators:
-    def __init__(self, db: Session):
-        self.SECRET_KEY = ENV.SECRET_KEY
-        self.ALGORITHM = ENV.ALGORITHM
+    def __init__(self):
+        self.SECRET_KEY = ENV.JWT_SECRET_KEY
+        self.ALGORITHM = ENV.JWT_ALGORITHM
 
     def _create_token(
         self,
-        data: dict,
-        token_type: str = "access",
+        payload: dict,
         expire_day: float = 0,
         expire_min: float = 0
     ) -> str:
-        to_encode = data.copy()
-        expire = datetime.utcnow() + timedelta(days=expire_day, minutes=expire_min)
-        to_encode.update({
-            "exp": expire,
-            "type": token_type
-        })
+        to_encode = payload.copy()
+        now = datetime.now(timezone.utc)
+        expire = now + timedelta(days=expire_day, minutes=expire_min)
+        to_encode.update({"exp": expire, "iat": now})
         
         return jwt.encode(to_encode, self.SECRET_KEY, algorithm=self.ALGORITHM)
         
-    def _decode_token(self, token: str) -> dict | None:
+    def _decode_token(
+        self,
+        token: str,
+        audience: str | None = None,
+        issuer: str | None = None
+    ) -> dict | None:
         try:
-            payload = jwt.decode(
+            return jwt.decode(
                 token,
                 self.SECRET_KEY,
-                algorithms=[self.ALGORITHM]
+                algorithms=[self.ALGORITHM],
+                audience=audience,
+                issuer=issuer,
+                options={
+                    "require_exp": True,
+                    "require_iat": True,
+                    "require_sub": True
+                }
             )
-            return payload
         
-        except JWTError as j:
+        except JWTError as e:
+            print(e)
             return None
     
 
 class TokenService(TokenGenerators):
-    def __init__(
+    def __init__(self):
+        super().__init__()
+
+    def create_access_token(
         self,
-        db: Session,
-        background_tasks: BackgroundTasks,
-        request: Request,
-    ):
-        super().__init__(db)
-        self.db = db
-        self.background_tasks = background_tasks
-        self.request = request
-    
-    def create_access_token(self, data: dict, expire_day: float = 0, expire_min: float = 0) -> str:
-        pass
+        account_id: str,
+        token_id: str,
+        session_id: str
+    ) -> str:
+        return self._create_token(
+            payload={
+                "sub": account_id,
+                "iss": "pocketpay.dting.online",
+                "aud": "pocketpay-api",
+                "jti": token_id,
+                "type": "access",
+                "sid": session_id
+            },
+            expire_min=ENV.JWT_ACCESS_EXPIRE_MIN
+        )
 
-    def create_refresh_token(self, data: dict, expire_day: float = 0, expire_min: float = 0) -> str:
-        pass
+    def create_refresh_token(
+        self,
+        token_id: str,
+        account_id: str,
+        session_id: str,
+        device_uuid: str
+    ) -> str:
+        return self._create_token(
+            payload={
+                "sub": account_id,
+                "jti": token_id,
+                "type": "refresh",
+                "sid": session_id,
+                "device_uuid": device_uuid
+            },
+            expire_day=ENV.JWT_REFRESH_EXPIRE_DAY
+        )
 
-    def create_password_reset_token(self, account: AccountTable) -> str:
-        pass
-        
+    def create_password_reset_token(
+        self,
+        token_id: str,
+        account_id: str
+    ) -> str:
+        return self._create_token(
+            payload={
+                "jti": token_id,
+                "sub": account_id,
+                "type": "password_reset"
+            },
+            expire_min=ENV.JWT_PASS_RST_TOKEN_EXPIRE_MIN
+        )
+
+    def create_otp_verification_token(
+        self,
+        challenge_id: str,
+        account_id: str,
+        purpose: str,
+        channel: str
+     ) -> str:
+        return self._create_token(
+            payload={
+                "jti": challenge_id,
+                "sub": account_id,
+                "type": "otp_verification",
+                "purpose": purpose,
+                "channel": channel
+            },
+            expire_min=ENV.JWT_OTP_TOKEN_EXPIRE_MIN
+        )
+
+    def decode_token(
+        self,
+        token: str,
+        audience: str | None = None,
+        issuer: str | None = None
+    ) -> dict | None:
+        return self._decode_token(
+            token=token,
+            audience=audience,
+            issuer=issuer
+        )
+

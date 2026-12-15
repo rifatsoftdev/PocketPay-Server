@@ -4,7 +4,6 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.constants.colors import AnsiColor
-from app.constants.string import String
 from app.schema.qr_schema import QRRequest
 
 

@@ -21,10 +21,12 @@ from app.schema.notify_schema import AdminNotifyRequest
 from app.schema.offer_schema import OfferCreateRequest, OfferUpdateRequest
 from app.schema.qr_schema import *
 from app.schema.recharge_schemas import *
+from app.schema.session_schema import SessionUserResponse
+from app.schema.settings_schema import SettingsUserResponse
 from app.schema.tfa_schema import (
     TOTPSetupRequest, TOTPConfirmRequest, TOTPAuthDisableRequest, EmailTFADisableRequest,
     SMSTFASetupRequest, SMSTFAConfirmRequest, SMSTFADisableRequest, EmailTFAConfirmRequest
 )
-from app.schema.user_schemas import KYCRequest, KYCUpdateRequest
+from app.schema.user_schemas import KYCRequest, KYCUpdateRequest, UserProfileResponse, AccountProfileResponse
 from app.schema.wallet_schema import SendMoneyRequest
 

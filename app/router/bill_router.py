@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Query, Header, Request
+from fastapi import APIRouter, Depends, BackgroundTasks, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
@@ -9,12 +9,7 @@ from app.schema import (
     BillHistoryRequest,
     BillTransactionDetailsRequest
 )
-from app.schema.global_schema import GlobalResponse
 from app.services.wallet.bill_services import BillServices
-
-
-from app.enums.notification_enum import NotificationType
-
 
 
 

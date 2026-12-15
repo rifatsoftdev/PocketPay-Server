@@ -7,11 +7,12 @@ from app.enums import OTPMethod, OTPPurpose, TwoFactorType
 from app.models import SessionTable, BackupTwoFactorTable, AccountTable
 from app.schema import OTPRequest, GlobalResponse, VerifyOTPRequest
 from app.utils import Generators, Hashing, Helpers, TwoFactorAuth
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 from app.services.redis_manager import redis_manager
 import uuid
 
-class OTPService(TokenGenerators):
+
+class OTPService():
     def __init__(
         self,
         db: Session,
@@ -25,20 +26,6 @@ class OTPService(TokenGenerators):
     @staticmethod
     def _enum_value(value) -> str:
         return value.value if hasattr(value, "value") else str(value)
-
-    def _decode_otp_request_token(self, otp_token: str) -> dict:
-        token_payload = self._decode_token(otp_token)
-
-        if token_payload is None:
-            raise HTTPException(status_code=401, detail=String.TIME_LIMET_EXPAIRE)
-
-        if token_payload.get("type") != "otp_token":
-            raise HTTPException(status_code=401, detail=String.INVALID_TOKEN_TYPE)
-
-        if not token_payload.get("user_id"):
-            raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
-
-        return token_payload
 
     def _get_otp_user(self, user_id: str) -> AccountTable:
         user = self.db.query(AccountTable).filter(AccountTable.account_id == user_id).first()
@@ -72,9 +59,8 @@ class OTPService(TokenGenerators):
 
     def _verify_totp(self, user: AccountTable, otp: str) -> None:
         tfa_method = self.db.query(BackupTwoFactorTable).filter(
-            BackupTwoFactorTable.user_id == user.user_id,
-            BackupTwoFactorTable.method_type == TwoFactorType.TOTP,
-            BackupTwoFactorTable.is_enabled == True
+            BackupTwoFactorTable.account_id == user.account_id,
+            BackupTwoFactorTable.method_type == TwoFactorType.TOTP
         ).first()
 
         if not tfa_method or not tfa_method.secret_key:

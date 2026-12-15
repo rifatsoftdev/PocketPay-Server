@@ -8,7 +8,7 @@ from datetime import date, datetime
 from app.constants import AnsiColor, String, ENV
 from app.enums import KYCStatus
 from app.router.qr_router import ALLOWED_TYPES, MAX_SIZE
-from app.schema import GlobalResponse, KYCRequest
+from app.schema import GlobalResponse, SettingsUserResponse, UserProfileResponse, AccountProfileResponse
 from app.models import SessionTable, AccountTable, SettingsTable, KYCTable, UserProfileTable
 from app.utils import Helpers
 
@@ -55,45 +55,26 @@ class UserServices:
             user_profile: UserProfileTable = user.user_profile
             user_kyc: KYCTable = user.user_kyc
 
+            settings = SettingsUserResponse.model_validate(user.settings)
+            profile = UserProfileResponse.model_validate(user.user_profile)
+
+            profile_data = {
+                **AccountProfileResponse.model_validate(
+                    user,
+                    from_attributes=True
+                ).model_dump(),
+
+                **UserProfileResponse.model_validate(
+                    user.user_profile
+                ).model_dump()
+            }
+
             return GlobalResponse(
                 success=True,
                 message="Profile fetched successfully",
                 data={
-                    "profile": {
-                        "user_id": user.account_id,
-                        "full_name": user_profile.full_name,
-                        "email_address": user.email_address,
-                        "phone_number": f"{user.country_code or ''}{user.phone_number or ''}",
-                        "country_code": user.country_code,
-                        # "gender": user_kyc.user_gender if user_kyc.user_gender is not None else "Undifind",
-                        # "date_of_birth": self._format_date_of_birth(user_kyc.date_of_birth),
-                        "phone_verified": True,
-                        "email_verified": True,
-                        "link_google": user.link_google,
-                        "profile_picture": user_profile.profile_image_url,
-                        "created_at": user.created_at.isoformat() if user.created_at else None
-                    },
-                    "settings": {
-                        # "allow_notifications": settings.allow_notifications if settings else None,
-                        # "dark_mode": settings.dark_mode if settings else None,
-                        # "country": settings.country if settings else None,
-                        # "language": settings.language if settings else None,
-
-                        # "totp_tfa_enabled": "totp" in two_factor_methods,
-                        # "sms_tfa_enabled": "sms" in two_factor_methods,
-                        # "email_tfa_enabled": "email" in two_factor_methods,
-                        # "biometric_enabled": settings.biometric_enabled if settings else None,
-                        # "account_locked": settings.account_locked if settings else None,
-
-                        # "kyc_status": user_kyc.kyc_status if user_kyc else None,
-                        # "kyc_verified_at": user_kyc.updated_at.isoformat() if user_kyc and user_kyc.updated_at else None
-                    },
-                    # "session": {
-                    #     "device_type": session.device_type if session else None,
-                    #     "device_name": session.device_name if session else None,
-                    #     "last_ip_address": session.last_ip_address if session else None,
-                    #     "login_at": session.login_at.isoformat() if session and session.login_at else None
-                    # }
+                    "profile": profile_data,
+                    "settings": settings
                 }
             )
         
