@@ -4,7 +4,7 @@ from sqlalchemy import or_
 from decimal import Decimal
 
 from app.constants import String, AnsiColor
-from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
+from app.enums import TransactionType, TransactionMethod, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import SessionUserResponse, GlobalResponse
 from app.models import DevTable, NotificationTable, AccountTable, TransactionTable
 from app.utils import Generators, Helpers
@@ -196,31 +196,4 @@ class HistoryServices:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def all_session(self) -> GlobalResponse:
-            try:
-                user_agent: str = self.request.headers.get("User-Agent")
-                device_uuid: str = self.request.headers.get("X-Device-UUID")
-                device_name: str = self.request.headers.get("X-Device-Name")
-                device_type: str = self.request.headers.get("X-Device-Type")
-                platform: str = self.request.headers.get("X-Platform")
-                user: AccountTable = self.request.state.user
-                
-                sessions = [
-                    SessionUserResponse.model_validate(session)
-                    for session in user.sessions
-                ]
-                
-                return GlobalResponse(
-                    success=True,
-                    message="All transactions fetched successfully",
-                    data={
-                        "session": sessions
-                    }
-                )
-            
-            except HTTPException:
-                raise
     
-            except Exception as e:
-                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-                raise HTTPException(status_code=500, detail=String.SERVER_ERROR)

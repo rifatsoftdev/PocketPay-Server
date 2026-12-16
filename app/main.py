@@ -1,5 +1,7 @@
 # PocketPay-Server/app/main.py
 
+import os
+
 from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse, FileResponse
@@ -32,12 +34,13 @@ from app.router.country_router import country_router
 from app.router.dev_router import dev_router
 from app.router.donation_router import donation_router
 from app.router.history_router import history_router
-from app.router.notify_router import notyfy_router
+from app.router.websocket_router import websocket_router
 from app.router.offer_router import offer_router
 from app.router.qr_router import qr_router
 from app.router.recharge_router import recharge_router
 from app.router.template_router import template_router
-# from app.router.settings_router import settings_router
+from app.router.settings_router import settings_router
+from app.router.transaction_fee_router import transaction_fee_router
 from app.router.tfa_router import tfa_router
 from app.router.user_router import user_router
 from app.router.wallet_router import wallet_router
@@ -86,6 +89,8 @@ async def lifespan(app: FastAPI):
             full_name=ENV.DEFAULT_USER_NAME
         )
 
+        setup_services.seed_transaction_fees()
+
         setup_services.create_settings()
 
     finally:
@@ -94,6 +99,7 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
+    os.system('find . -type d -name "__pycache__" -exec rm -rf {} +')
     print("Shutting down application... Cleaning up resources if needed.")
 
 
@@ -129,11 +135,25 @@ app.add_middleware(
     UserAuthMiddleware,
     public_paths=[
         "/country/counties",
+        "/donation/organization",
+        "/donation/new-organization",
+        "/donation/remove-organization",
+        "/donation/organization-edit/",
+        "/recharge/operators",
+        "/recharge/new-operator",
+        "/recharge/deactivate-operator",
+        "/recharge/activate-operator",
+        "/offer/offers",
+        "/offer/offers/",
+        "/offer/add-offer",
+        "/offer/edit-offer",
+        "/offer/delete-offer/",
 
         "/auth/register",
         "/auth/register-verification",
         "/auth/login",
         "/auth/login-verification",
+        "/auth/google-login",
         "/auth/refresh-access-token",
     ],
     protected_prefixes=[
@@ -157,7 +177,7 @@ app.add_middleware(
 # Admin Auth Middleware
 app.add_middleware(
     AdminAuthMiddleware,
-    public_paths=["/admin/login"],
+    public_paths=["/admin/login", "/admin/refresh-access-token"],
     protected_prefixes=["/admin"]
 )
 
@@ -228,7 +248,8 @@ async def favicon():
 # Include routers
 app.include_router(admin_access_router, prefix="/admin", tags=["Admin Management"]) # check
 app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"])   # check
-# app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
+app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
+app.include_router(transaction_fee_router, prefix="/admin/transaction-fees", tags=["Admin Transaction Fees"])
 
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])            # check
 app.include_router(bank_router, prefix="/bank", tags=["Bank Management"])           # check
@@ -237,7 +258,7 @@ app.include_router(country_router, prefix="/country", tags=["Countries"])       
 app.include_router(dev_router, prefix="/dev", tags=["Development"])                 # check
 app.include_router(donation_router, prefix="/donation", tags=["Donations"])         # check
 app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
-app.include_router(notyfy_router, prefix="/ws", tags=["Notifications"])             # check
+app.include_router(websocket_router, prefix="/ws", tags=["Notifications"])             # check
 app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check
 app.include_router(qr_router, prefix="/qr", tags=["Mack QR"])                       # check
 app.include_router(recharge_router, prefix="/recharge", tags=["Mobile Recharge"])   # check

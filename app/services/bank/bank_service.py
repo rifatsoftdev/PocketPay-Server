@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.constants import AnsiColor, String, ENV
 from app.models import BankTable, WalletTable, TransactionTable
-from app.enums import ActivityStatus, NotificationType, TransactionDirection, TransactionStatus, TransactionType, PaymentMethods
+from app.enums import ActivityStatus, NotificationType, TransactionDirection, TransactionStatus, TransactionType, TransactionMethod
 from app.schema import GlobalResponse, BankListOutResponse, PocketToBankRequest, BankToPocketRequest
 from app.utils import Helpers, Generators
 from app.services.notification.noticication_services import NotificationData, NotificationServices
@@ -112,7 +112,7 @@ class BankServises:
             )
             notificationServices.send_notification(
                 NotificationData(
-                    user_id=user.user_id,
+                    user_id=user.account_id,
                     template="transaction.withdraw",
                     context={
                         "amount": charge[0],
@@ -125,7 +125,7 @@ class BankServises:
                     noty_type=NotificationType.TRANSACTION,
                     push=True,
                     sms=False,
-                    email=False
+                    email=True
                 )
             )
 
@@ -210,7 +210,7 @@ class BankServises:
             )
             notificationServices.send_notification(
                 NotificationData(
-                    user_id=user.user_id,
+                    user_id=user.account_id,
                     template="transaction.deposit",
                     context={
                         "amount": amount,
@@ -221,7 +221,7 @@ class BankServises:
                     noty_type=NotificationType.TRANSACTION,
                     push=True,
                     sms=False,
-                    email=False
+                    email=True
                 )
             )
 

@@ -16,13 +16,13 @@ from app.models import AccountTable, WalletTable, KYCTable
 from app.schema.auth_schemas import DeleteAccountRequest
 
 from admin.schema.admin_schema import *
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 
 from app.core.logger import logger
 
 
 
-class AdminManagementServices(TokenGenerators):
+class AdminManagementServices():
     def __init__(
         self,
         db: Session,
@@ -32,7 +32,6 @@ class AdminManagementServices(TokenGenerators):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        TokenGenerators.__init__(self, db)
     
     
     def admin_login(
@@ -114,26 +113,19 @@ class AdminManagementServices(TokenGenerators):
             self.db.refresh(session)
 
             # Generate tokens
-            access_token = self._create_token(
-                token_type="access",
-                expire_min=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
-                data={
-                    "admin_id": admin.admin_id,
-                    "email_address": admin.email_address,
-                    "role": admin.role,
-                    "permissions": permissions,
-                }
+            tokenService = TokenService()
+
+            access_token = tokenService.create_access_token(
+                account_id=admin.admin_id,
+                token_id=session.session_id,
+                session_id=session.session_id,
             )
         
-            refresh_token = self._create_token(
-                token_type="refresh",
-                expire_min=ENV.JWT_REFRESH_EXPIRE_DAY,
-                data={
-                    "admin_id": admin.admin_id,
-                    "email_address": admin.email_address,
-                    "role": admin.role,
-                    "permissions": permissions
-                }
+            refresh_token = tokenService.create_refresh_token(
+                token_id=session.session_id,
+                account_id=admin.admin_id,
+                session_id=session.session_id,
+                device_uuid=device_uuid
             )
                         
             # Update last login
@@ -159,7 +151,7 @@ class AdminManagementServices(TokenGenerators):
                 httponly=False,
                 secure=False,
                 samesite="lax",
-                max_age=60 * ENV.ACCESS_EXPIRE_MIN
+                max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN
             )
             response.set_cookie(
                 key="admin_refresh_token",
@@ -167,7 +159,7 @@ class AdminManagementServices(TokenGenerators):
                 httponly=False,
                 secure=False,
                 samesite="lax",
-                max_age=60 * ENV.REFRESH_EXPIRE_MIN
+                max_age=60*60*24 * ENV.JWT_REFRESH_EXPIRE_DAY
             )
 
             return response
@@ -267,8 +259,6 @@ class AdminManagementServices(TokenGenerators):
         payload: AdminRefreshTokenRequest
     ) -> GlobalResponse:
         try:
-            authorization: str = self.request.headers.get("Authorization")
-            user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
@@ -277,60 +267,57 @@ class AdminManagementServices(TokenGenerators):
 
             if not refresh_token:
                 raise HTTPException(status_code=400, detail="Refresh token is required")
+            if not all((device_uuid, device_name, device_type, platform)):
+                raise HTTPException(status_code=401, detail="Device headers are required")
 
-            # Decode the refresh token
-            payload = self._decode_token(refresh_token)
-            
-            if not payload:
+            token_service = TokenService()
+            token_payload = token_service.decode_token(refresh_token)
+            if not token_payload:
                 raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
-            # Check token type
-            if payload.get("type") != "refresh":
+            if token_payload.get("type") != "refresh":
                 raise HTTPException(status_code=401, detail="Invalid token type")
 
-            admin_id = payload.get("admin_id")
+            admin_id = token_payload.get("sub")
             if not admin_id:
                 raise HTTPException(status_code=401, detail="Invalid token payload")
 
-            # Find admin
             admin = self.db.query(AdminTable).filter(AdminTable.admin_id == admin_id).first()
             if not admin:
                 raise HTTPException(status_code=404, detail="Admin not found")
-
             if not admin.is_active:
                 raise HTTPException(status_code=403, detail="Admin account is inactive")
 
-            # Verify refresh token hash against session
-            session = self.db.query(SessionTable).filter(
+            session_query = self.db.query(SessionTable).filter(
                 SessionTable.admin_id == admin_id,
-                SessionTable.is_login == True
-            ).first()
-
+                SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
+                SessionTable.is_login.is_(True),
+            )
+            token_session_id = token_payload.get("sid")
+            if token_session_id:
+                session_query = session_query.filter(SessionTable.session_id == token_session_id)
+            session = session_query.first()
             if not session:
                 raise HTTPException(status_code=401, detail="Session not found or expired")
 
+            token_device_uuid = token_payload.get("device_uuid")
+            if token_device_uuid and token_device_uuid != device_uuid:
+                raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
 
-            # Get permissions based on role
-            permissions = ROLE_PERMISSIONS.get(AdminRole(admin.role), [])
-
-            # Generate new tokens
-            access_token = self._create_access_token(data={
-                "admin_id": admin.admin_id,
-                "email": admin.email_address,
-                "role": admin.role,
-                "permissions": permissions,
-                "device_uuid": device_uuid
-            })
-
-            new_refresh_token = self._create_refresh_token(data={
-                "admin_id": admin.admin_id,
-                "email": admin.admin_id,
-                "role": admin.role,
-                "permissions": permissions,
-                "device_id": device_id or payload.get("device_id"),
-                "device_uuid": device_uuid or payload.get("device_uuid")
-            })
-
+            access_token = token_service.create_access_token(
+                account_id=admin.admin_id,
+                token_id=session.session_id,
+                session_id=session.session_id,
+            )
+            new_refresh_token = token_service.create_refresh_token(
+                token_id=session.session_id,
+                account_id=admin.admin_id,
+                session_id=session.session_id,
+                device_uuid=session.device_uuid,
+            )
 
             response = JSONResponse(
                 content={
@@ -349,7 +336,7 @@ class AdminManagementServices(TokenGenerators):
                 httponly=False,
                 secure=False,
                 samesite="lax",
-                max_age=60 * ENV.ACCESS_EXPIRE
+                max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN,
             )
             response.set_cookie(
                 key="admin_refresh_token",
@@ -357,7 +344,7 @@ class AdminManagementServices(TokenGenerators):
                 httponly=False,
                 secure=False,
                 samesite="lax",
-                max_age=60 * ENV.REFRESH_EXPIRE
+                max_age=60 * 60 * 24 * ENV.JWT_REFRESH_EXPIRE_DAY,
             )
 
             return response

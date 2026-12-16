@@ -1,11 +1,9 @@
 from fastapi import HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
-from datetime import datetime, timezone
-from google.oauth2 import id_token
-from google.auth.transport import requests
 import uuid
 
 from app.constants import AnsiColor, ENV, String
+from app.enums import NotificationType
 from app.utils import Generators, Hashing, Validator, Helpers
 from app.models import AccountTable, SettingsTable, SessionTable, WalletTable, NotificationTable, CountryTable
 from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVerificationRequest
@@ -16,24 +14,8 @@ from app.services.auth.user_repository import UserRepository
 from app.services.redis_manager import redis_manager
 
 from app.integrations.email.smtp_email import SMTPEmail
+from app.templates.emails import AuthenticationEmail
 
-
-def send_registration_otp_email(email_address: str, otp: str) -> bool:
-    body = f"""
-    <html>
-      <body style="font-family: Arial, sans-serif; color: #333;">
-        <h2>Your PocketPay verification code</h2>
-        <p>Your OTP code is:</p>
-        <p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{otp}</p>
-        <p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>
-      </body>
-    </html>
-    """
-    return SMTPEmail().send_email(
-        to_email=email_address,
-        subject="Your PocketPay OTP code",
-        body=body
-    )
 
 
 class RegistrationService(WalletService, UserRepository):
@@ -112,7 +94,6 @@ class RegistrationService(WalletService, UserRepository):
                 expire=300
             )
 
-
             # Generate and store separate OTPs for email and phone verification.
             make_phone_otp = Generators.generate_otp()
             await redis_manager.set(
@@ -129,10 +110,16 @@ class RegistrationService(WalletService, UserRepository):
             )
 
             # Send the email OTP in the background.
+            email_data: dict = AuthenticationEmail.verification_otp(
+                name=payload.full_name,
+                otp=make_email_otp,
+                expires_in=5,
+            )
             self.background_tasks.add_task(
-                send_registration_otp_email,
-                str(payload.email_address),
-                make_email_otp
+                SMTPEmail().send_email,
+                payload.email_address,
+                email_data["title"],
+                email_data["body"]
             )
 
             # TODO: Add an SMS provider and send `make_phone_otp` to
@@ -227,6 +214,14 @@ class RegistrationService(WalletService, UserRepository):
                     detail="Failed to create user. Please try again."
                 )
 
+            NotificationServices(self.db, self.background_tasks).send_notification(
+                NotificationData(
+                    user_id=created_user.account_id,
+                    template="auth.welcome",
+                    context={"name": registration_data.get("full_name")},
+                    noty_type=NotificationType.SUCCESS,
+                )
+            )
             self.db.commit()
             self.db.refresh(created_user)
 

@@ -8,10 +8,10 @@ from typing import List
 
 from app.constants import AnsiColor, String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
-from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable
+from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable
 from app.schema import (
     GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
-    FCMTokenRequest, AccessTokenRequest, LoginVerificationRequest
+    FCMTokenRequest, AccessTokenRequest, SessionUserResponse
 )
 from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
 from app.integrations.email.smtp_email import SMTPEmail
@@ -25,6 +25,137 @@ from app.services.auth.token_service import TokenService
 
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
+
+class SessionServices(OTPService, UserRepository):
+    def __init__(
+        self,
+        db: Session,
+        background_tasks: BackgroundTasks,
+        request: Request,
+    ):
+        OTPService.__init__(
+            self,
+            db=db,
+            background_tasks=background_tasks,
+            request=request,
+        )
+        UserRepository.__init__(self, db)
+
+    def all_session(self) -> GlobalResponse:
+        try:
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+            
+            sessions = [
+                SessionUserResponse.model_validate(session)
+                for session in user.sessions
+            ]
+            
+            return GlobalResponse(
+                success=True,
+                message="All transactions fetched successfully",
+                data={
+                    "session": sessions
+                }
+            )
+        
+        except HTTPException:
+            raise
+
+        except Exception as e:
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+    def _current_session_id(self) -> str | None:
+        authorization = self.request.headers.get("Authorization", "")
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not token:
+            return None
+
+        payload = TokenService().decode_token(token)
+        if not payload or payload.get("type") != "access":
+            return None
+        return payload.get("sid")
+
+    @staticmethod
+    def _revoke_sessions(sessions: List[SessionTable]) -> None:
+        logout_at = TimezoneHelpers.utcnow()
+        for session in sessions:
+            session.is_login = False
+            session.fcm_token = None
+            session.logout_at = logout_at
+
+    def logout_specific_session(self, session_id: str | None = None) -> GlobalResponse:
+        try:
+            user: AccountTable = self.request.state.user
+            session_id = session_id or self.request.path_params.get("session_id") or self.request.query_params.get("session_id")
+            if not session_id:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Session ID is required")
+
+            session = self.db.query(SessionTable).filter(
+                SessionTable.account_id == user.account_id,
+                SessionTable.session_id == session_id,
+                SessionTable.is_login.is_(True),
+            ).first()
+            if not session:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=String.SESSION_NOT_FOUND)
+
+            self._revoke_sessions([session])
+            self.db.commit()
+            return GlobalResponse(success=True, message=String.LOGOUT_SUCCESSFUL, data={})
+        except HTTPException:
+            raise
+        except Exception as e:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
+
+    def logout_all_other_sessions(self) -> GlobalResponse:
+        try:
+            user: AccountTable = self.request.state.user
+            current_session_id = self._current_session_id()
+            if not current_session_id:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
+
+            sessions = self.db.query(SessionTable).filter(
+                SessionTable.account_id == user.account_id,
+                SessionTable.is_login.is_(True),
+                SessionTable.session_id != current_session_id,
+            ).all()
+            self._revoke_sessions(sessions)
+            self.db.commit()
+            return GlobalResponse(success=True, message="All other sessions logged out successfully", data={})
+        
+        except HTTPException:
+            raise
+
+        except Exception as e:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
+
+    def logout_all_session(self) -> GlobalResponse:
+        try:
+            user: AccountTable = self.request.state.user
+            sessions = self.db.query(SessionTable).filter(
+                SessionTable.account_id == user.account_id,
+                SessionTable.is_login.is_(True),
+            ).all()
+            self._revoke_sessions(sessions)
+            self.db.commit()
+            return GlobalResponse(success=True, message="All sessions logged out successfully", data={})
+        except HTTPException:
+            raise
+        except Exception as e:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
+    
+    
 
 
 class AccountServices(OTPService, UserRepository):
@@ -80,266 +211,6 @@ class AccountServices(OTPService, UserRepository):
             return self._mask_phone(phone_number)
 
         return None
-
-    @staticmethod
-    def _send_login_otp_email(email_address: str, otp: str) -> bool:
-        body = f"""
-        <html><body style="font-family:Arial,sans-serif;color:#333">
-          <h2>Your PocketPay login verification code</h2>
-          <p>Your OTP code is <strong style="font-size:24px">{otp}</strong>.</p>
-          <p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>
-        </body></html>
-        """
-        return SMTPEmail().send_email(email_address, "Your PocketPay login OTP", body)
-
-    async def login(
-        self, 
-        payload: LoginRequest
-    ) -> GlobalResponse:
-        """
-        1. Verify user credentials (email/phone and password)
-        2. Send OTP. Verification are also required for all login attempta.
-
-        """
-        try:
-            email_address = payload.email_address
-            phone_number = payload.phone_number
-            country_code = payload.country_code
-            user_password: str = payload.user_password
-
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-
-            user: AccountTable = self.check_user_already_exists(
-                email_address=email_address,
-                phone_number=phone_number,
-                country_code=country_code
-            )
-            
-            # user not found on database
-            if not user:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.USER_NOT_FOUND
-                )
-
-            settings: SettingsTable = user.settings
-
-            if not settings:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.SETTINGS_NOT_FOUND
-                )
-
-            if settings.account_locked:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.ACCOUNT_LOCKED
-                )
-
-            if not user.password_hash:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=String.PASSWORD_NOT_SET
-                )
-
-            if not Hashing.verify_password(user_password, user.password_hash):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_PASSWORD
-                )
-
-            if not user.email_address:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Email address is required for login verification"
-                )
-
-            otp: str = Generators.generate_otp()
-            nonce = uuid.uuid4().hex
-            tokenService = TokenService()
-
-            otp_token = tokenService.create_otp_verification_token(
-                challenge_id=nonce,
-                account_id=user.account_id,
-                purpose=OTPPurpose.LOGIN.value,
-                channel=OTPMethod.EMAIL.value
-            )
-
-            await redis_manager.set(
-                key=f"login_otp:{user.email_address}",
-                value=otp,
-                expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60
-            )
-            self.background_tasks.add_task(self._send_login_otp_email, user.email_address, otp)
-
-            return GlobalResponse(
-                success=True,
-                message="Login verification code sent to your email.",
-                data={
-                    "requires_2fa": True,
-                    "otp_token": otp_token,
-                    "method": OTPMethod.EMAIL.value,
-                    "purpose": OTPPurpose.LOGIN.value,
-                    "email_address": user.email_address,
-                    "device_id": device_uuid,
-                    "device_uuid": device_uuid,
-                },
-                next_step= {
-                    "api": "auth/login-verification", 
-                    "methode": "POST",
-                    "payload": {
-                        "otp_token": "str",
-                        "email_address": "email_address",
-                        "otp": "otp"
-                    }
-                }
-            )
-        
-        except HTTPException:
-            raise
-        
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
-
-    async def login_verification(
-        self,
-        payload: LoginVerificationRequest
-    ) -> GlobalResponse:
-        try:
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-
-            tokenService = TokenService()
-            
-            token_data: dict = tokenService.decode_token(payload.otp_token)
-
-            if not token_data or token_data.get("type") != "otp_verification":
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid or expired OTP token"
-                )
-
-            if token_data.get("purpose") != OTPPurpose.LOGIN.value:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid OTP purpose"
-                )
-            
-            if token_data.get("channel") != OTPMethod.EMAIL.value:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Login OTP must be verified by email"
-                )
-
-            account_id: str = token_data.get("sub")
-
-            user: AccountTable = self.db.query(AccountTable).filter(
-                AccountTable.account_id == account_id
-            ).first()
-
-            if not user:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.USER_NOT_FOUND
-                )
-
-            settings: SettingsTable = user.settings
-
-            if not settings:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.SETTINGS_NOT_FOUND
-                )
-            
-            if settings.account_locked:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.ACCOUNT_LOCKED
-                )
-
-            otp_key: str = f"login_otp:{user.email_address}"
-            otp_hash: str = await redis_manager.get(otp_key)
-
-            if not otp_hash:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.TIME_LIMET_EXPAIRE
-                )
-            
-            if payload.otp != otp_hash:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_OTP
-                )
-
-            ip_address = self.request.client.host if self.request.client else None
-            session_id = str(uuid.uuid4())
-
-            access_token: str = tokenService.create_access_token(
-                account_id=account_id,
-                token_id="",
-                session_id=session_id
-            )
-            refresh_token: str = tokenService.create_refresh_token(
-                token_id="",
-                account_id=account_id,
-                session_id=session_id,
-                device_uuid=device_uuid
-            )
-
-            session = SessionTable(
-                session_id=session_id,
-                account_id=user.account_id,
-                fcm_token=None,
-                device_uuid=device_uuid,
-                device_name=device_name,
-                device_type=device_type,
-                platform=platform,
-                last_ip_address=ip_address,
-                is_login=True,
-                otp_verified=True
-            )
-            self.db.add(session)
-            self.db.commit()
-
-            await redis_manager.delete(otp_key)
-
-            return GlobalResponse(
-                success=True,
-                message="OTP verified successfully",
-                data={
-                    "account_id": user.account_id,
-                    "access_token": access_token,
-                    "refresh_token": refresh_token,
-                    "token_type": "bearer",
-                    "expires_in": ENV.JWT_ACCESS_EXPIRE_MIN,
-                    "email_address": user.email_address,
-                    "phone_number": f"{user.country_code or ''}{user.phone_number or ''}",
-                }
-            )
-
-        except HTTPException:
-            raise
-
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
 
     def logout(self) -> GlobalResponse:
         try:
@@ -605,14 +476,6 @@ class AccountServices(OTPService, UserRepository):
             self.logout_all()
 
             # user Notification
-            new_notification = NotificationTable(
-                target_id=user.account_id,
-                type=NotificationType.ALERT,
-                title="Delete Account Requested",
-                body=f"We received a delete account request from IP {ip}. Your account will be removed after review."
-            )
-            self.db.add(new_notification)
-
             # real time notification
             notificationServices = NotificationServices(
                 db=self.db,
@@ -636,7 +499,6 @@ class AccountServices(OTPService, UserRepository):
 
             self.db.commit()
             self.db.refresh(delete_record)
-            self.db.refresh(new_notification)
 
             return GlobalResponse(
                 success=True,

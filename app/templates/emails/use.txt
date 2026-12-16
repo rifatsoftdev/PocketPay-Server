@@ -1,0 +1,46 @@
+from app.templates.emails import (
+    AuthenticationEmail,
+    SecurityEmail,
+    TransactionEmail,
+    KYCEmail,
+)
+
+# Email verification
+email_data = AuthenticationEmail.verification_otp(
+    name="Rifat",
+    otp="482913",
+    expires_in=5,
+)
+
+# Login alert
+email_data = SecurityEmail.new_login(
+    name="Rifat",
+    ip_address="103.x.x.x",
+    device_name="Android Phone",
+    location="Bangladesh",
+    login_time="2026-12-16 11:30 AM",
+)
+
+# Money sent
+email_data = TransactionEmail.money_sent(
+    name="Rifat",
+    recipient="John",
+    amount="500.00",
+    currency="BDT",
+    txn_id="TXN123456",
+    date="2026-12-16 11:30 AM",
+    fee="5.00",
+)
+
+# KYC approved
+email_data = KYCEmail.approved(
+    name="Rifat",
+    reference_id="KYC123456",
+)
+
+# Send using your email service
+await email_service.send_email(
+    recipient="user@example.com",
+    subject=email_data["title"],
+    body=email_data["body"],
+)

@@ -1,10 +1,10 @@
 from fastapi import HTTPException, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.database import SessionLocal
 from app.constants import AnsiColor, String, ENV
-from app.models import AccountTable
+from app.models import AdminTable
 from app.services.admin.admin_verification import AdminVerificationService
 
 
@@ -29,7 +29,7 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
 
         db = SessionLocal()
         try:
-            admin: AccountTable = AdminVerificationService(
+            admin: AdminTable = AdminVerificationService(
                 db=db,
                 request=request
             ).verify_authorization()
@@ -49,12 +49,18 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
                     httponly=False,
                     secure=False,
                     samesite="lax",
-                    max_age=60 * ENV.ACCESS_EXPIRE_MIN,
+                    max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN,
                 )
 
             return response
 
         except HTTPException as exc:
+            if (
+                request.method == "GET"
+                and "text/html" in request.headers.get("Accept", "")
+                and exc.status_code == status.HTTP_401_UNAUTHORIZED
+            ):
+                return RedirectResponse(url="/admin/login", status_code=303)
             return JSONResponse(
                 status_code=exc.status_code,
                 content={"detail": exc.detail},

@@ -1,7 +1,7 @@
 
 import resend
 
-from app.constants import ENV
+from app.constants import ENV, AnsiColor
 from app.core.logger import logger
 
 
@@ -32,6 +32,7 @@ class ResendEmail:
                 logger.error("Email sending failed: No email ID returned")
                 return False
 
+            print(f"{AnsiColor.GREEN}INFO{AnsiColor.RESET}:     Email sent successfully to {to_email}")
             logger.info(f"Email sent successfully. ID: {email_id}")
             return True
 

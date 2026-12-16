@@ -27,6 +27,15 @@ class AuthService {
         return deviceUuid;
     }
 
+    getDeviceHeaders() {
+        return {
+            "X-Device-UUID": this.getDeviceUuid(),
+            "X-Device-Name": navigator.userAgent || "Web Admin",
+            "X-Device-Type": "web",
+            "X-Platform": navigator.platform || "Web"
+        };
+    }
+
     // admin login
     async login(email, password) {
         try {
@@ -109,7 +118,7 @@ class AuthService {
 
     // get new access token
     async getAccessToken() {
-        const refreshToken = localStorage.getItem("admin_refresh_token");
+        const refreshToken = this.getCookie("admin_refresh_token") || localStorage.getItem("admin_refresh_token");
         if (!refreshToken) return null;
 
         if (this.refreshPromise) {
@@ -126,10 +135,10 @@ class AuthService {
     }
 
     async refreshAccessToken(refreshToken) {
-        const response = await window.__rawFetch("/admin/refresh", {
+        const response = await window.__rawFetch("/admin/refresh-access-token", {
             method: "POST",
             credentials: "include",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...this.getDeviceHeaders() },
             body: JSON.stringify({
                 refresh_token: refreshToken,
                 device_id: this.getDeviceId(),
@@ -159,27 +168,22 @@ class AuthService {
 
     // get auth header for API calls
     getAuthHeader() {
-        // First try to get from localStorage (if refreshed)
-        let token = localStorage.getItem("admin_access_token");
+        const token = this.getCookie("admin_access_token") || localStorage.getItem("admin_access_token");
         
-        // If not in localStorage, try to get from cookie
-        if (!token) {
-            token = this.getCookie("admin_access_token");
-        }
-        
-        if (token) {
-            return { "Authorization": `Bearer ${token}` };
-        }
-        return {};
+        return {
+            ...this.getDeviceHeaders(),
+            ...(token ? { "Authorization": `Bearer ${token}` } : {})
+        };
     }
 
     // fetch with automatic access-token refresh and one retry
     async authFetch(input, options = {}) {
         if (this.isAuthEndpoint(input)) {
-            return window.__rawFetch(input, options);
+            return window.__rawFetch(input, this.withDeviceHeaders(options));
         }
 
         const response = await window.__rawFetch(input, this.withAuthHeader(options));
+        this.syncTokensFromCookies();
 
         if (response.status !== 401) {
             return response;
@@ -191,12 +195,17 @@ class AuthService {
             return response;
         }
 
-        return window.__rawFetch(input, this.withAuthHeader(options, newAccessToken));
+        const retryResponse = await window.__rawFetch(input, this.withAuthHeader(options, newAccessToken));
+        this.syncTokensFromCookies();
+        return retryResponse;
     }
 
     withAuthHeader(options = {}, token = null) {
         const headers = new Headers(options.headers || {});
-        const accessToken = token || localStorage.getItem("admin_access_token") || this.getCookie("admin_access_token");
+        for (const [name, value] of Object.entries(this.getDeviceHeaders())) {
+            headers.set(name, value);
+        }
+        const accessToken = token || this.getCookie("admin_access_token") || localStorage.getItem("admin_access_token");
 
         if (accessToken) {
             headers.set("Authorization", `Bearer ${accessToken}`);
@@ -208,11 +217,26 @@ class AuthService {
         };
     }
 
+    withDeviceHeaders(options = {}) {
+        const headers = new Headers(options.headers || {});
+        for (const [name, value] of Object.entries(this.getDeviceHeaders())) {
+            headers.set(name, value);
+        }
+        return { ...options, headers };
+    }
+
+    syncTokensFromCookies() {
+        const accessToken = this.getCookie("admin_access_token");
+        const refreshToken = this.getCookie("admin_refresh_token");
+        if (accessToken) localStorage.setItem("admin_access_token", accessToken);
+        if (refreshToken) localStorage.setItem("admin_refresh_token", refreshToken);
+    }
+
     isAuthEndpoint(input) {
         const url = typeof input === "string" ? input : input?.url || "";
         return url.includes("/admin/login")
             || url.includes("/admin/logout")
-            || url.includes("/admin/refresh");
+            || url.includes("/admin/refresh-access-token");
     }
 
     // get cookie value

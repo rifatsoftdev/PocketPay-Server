@@ -43,19 +43,20 @@ async def get_profile(
 
 # ==============================================================================
 
-@user_router.get("/edit-info", response_model=GlobalResponse)
-async def edit_info(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
-):
-    userServices = UserServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-    )
+# @user_router.get("/edit-info", response_model=GlobalResponse)
+# async def edit_info(
+#     request: Request,
+#     background_tasks: BackgroundTasks,
+#     db: Session = Depends(get_db)
+# ):
+#     userServices = UserServices(
+#         db=db,
+#         background_tasks=background_tasks,
+#         request=request,
+#     )
 
-    return userServices.edit_info()
+#     return userServices.edit_info()
+
 
 
 
@@ -161,6 +162,9 @@ async def totp_enable(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 
+    date_of_birth: str = Form(...),
+    user_gender: str = Form(...),
+    document_number: str = Form(...),
     document_type: str = Form(...),
     front_image: UploadFile = File(...),
     back_image: UploadFile = File(...),
@@ -174,6 +178,9 @@ async def totp_enable(
 
     return userServices.kyc_submit(
         document_type=document_type,
+        date_of_birth=date_of_birth,
+        user_gender=user_gender,
+        document_number=document_number,
         front_image=front_image,
         back_image=back_image,
         user_face_image=user_face_image

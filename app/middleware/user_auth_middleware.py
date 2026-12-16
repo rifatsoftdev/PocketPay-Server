@@ -60,6 +60,10 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
         return any(path == prefix or path.startswith(f"{prefix}/") for prefix in self.protected_prefixes)
 
     def _is_public_path(self, path: str) -> bool:
-        return path in self.public_paths
+        return any(
+            path == public_path
+            or (public_path.endswith("/") and path.startswith(public_path))
+            for public_path in self.public_paths
+        )
 
     

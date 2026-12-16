@@ -4,14 +4,44 @@ from enum import Enum as PyEnum
 class TransactionType(str, PyEnum):
     DEPOSIT = "deposit"
     WITHDRAW = "withdraw"
-    SENDMONEY = "sendmoney"
-    DEVPAY = "devpay"
-    BILLPAY = "billpay"
-    RECHARGE = "recharge"
+    SEND_MONEY = "send_money"
+    PAYMENT = "payment"
+    BILL_PAYMENT = "bill_payment"
+    MOBILE_RECHARGE = "mobile_recharge"
     DONATION = "donation"
     REWARD = "reward"
     CASHBACK = "cashback"
+    REFUND = "refund"
+    REVERSAL = "reversal"
 
+class TransactionMethod(str, PyEnum):
+    INTERNAL = "internal"
+    EXTERNAL = "external"
+    BANK = "bank"
+    MFS = "mfs"
+    AGENT = "agent"
+    MERCHANT = "merchant"
+
+class FeeType(str, PyEnum):
+    SERVICE_FEE = "service_fee"
+    TRANSFER_FEE = "transfer_fee"
+    WITHDRAWAL_FEE = "withdrawal_fee"
+    DEPOSIT_FEE = "deposit_fee"
+    PROCESSING_FEE = "processing_fee"
+    CONVENIENCE_FEE = "convenience_fee"
+    VAT = "vat"
+
+class FeePayer(str, PyEnum):
+    SENDER = "sender"
+    RECEIVER = "receiver"
+    MERCHANT = "merchant"
+    SPLIT = "split"
+    PLATFORM = "platform"
+
+class FeeCalculationType(str, PyEnum):
+    FIXED = "fixed"
+    PERCENTAGE = "percentage"
+    FIXED_AND_PERCENTAGE = "fixed_and_percentage"
 
 class TransactionStatus(str, PyEnum):
     PENDING = "pending"
@@ -20,20 +50,9 @@ class TransactionStatus(str, PyEnum):
     CANCELLED = "cancelled"
     REFUNDED = "refunded"
 
-
 class TransactionDirection(str, PyEnum):
     DEBIT = "debit"
     CREDIT = "credit"
-
-
-class PaymentMethods(str, PyEnum):
-    WALLET = "wallet"
-    BKASH = "bkash"
-    NAGAD = "nagad"
-    UPAI = "upai"
-    ROCKET = "rocket"
-    BANK = "bank"
-
 
 class BillCategory(str, PyEnum):
     INTERNET = "internet"
@@ -48,3 +67,5 @@ class BillCategory(str, PyEnum):
     TV = "tv"
     TELEPHONE = "telephone"
     OTHER = "other"
+
+

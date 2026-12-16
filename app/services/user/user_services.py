@@ -8,7 +8,7 @@ from datetime import date, datetime
 from app.constants import AnsiColor, String, ENV
 from app.enums import KYCStatus
 from app.router.qr_router import ALLOWED_TYPES, MAX_SIZE
-from app.schema import GlobalResponse, SettingsUserResponse, UserProfileResponse, AccountProfileResponse
+from app.schema import GlobalResponse, SettingsUserResponse, UserProfileResponse, AccountProfileResponse, SessionUserResponse
 from app.models import SessionTable, AccountTable, SettingsTable, KYCTable, UserProfileTable
 from app.utils import Helpers
 
@@ -85,32 +85,29 @@ class UserServices:
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-    def edit_info(self):
-        try:
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-            user: AccountTable = self.request.state.user
+    # def edit_info(self):
+    #     try:
+    #         user_agent: str = self.request.headers.get("User-Agent")
+    #         device_uuid: str = self.request.headers.get("X-Device-UUID")
+    #         device_name: str = self.request.headers.get("X-Device-Name")
+    #         device_type: str = self.request.headers.get("X-Device-Type")
+    #         platform: str = self.request.headers.get("X-Platform")
+    #         user: AccountTable = self.request.state.user
 
-            return GlobalResponse(
-                success=True,
-                message="Profile Edit Info",
-                data={
-                    "full_name": user.full_name,
-                    "gender": user.user_gender,
-                    "date_of_birth": self._format_date_of_birth(user.date_of_birth),
-                    "profile_picture": user.profile_image_url
-                }
-            )
+    #         return GlobalResponse(
+    #             success=True,
+    #             message="Profile Edit Info",
+    #             data={
+    #                 "profile_picture": None
+    #             }
+    #         )
         
-        except HTTPException:
-            raise
+    #     except HTTPException:
+    #         raise
 
-        except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+    #     except Exception as e:
+    #         print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+    #         raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
     
     def update_profile(
         self,
@@ -213,6 +210,9 @@ class UserServices:
     def kyc_submit(
         self,
         document_type: str,
+        date_of_birth: date,
+        user_gender: str,
+        document_number: str,
         front_image: UploadFile,
         back_image: UploadFile,
         user_face_image: UploadFile
@@ -294,30 +294,24 @@ class UserServices:
                 self.db.commit()
                 self.db.refresh(old_kyc)
 
-                return GlobalResponse(
-                    success=True,
-                    message="KYC documents resubmitted successfully. Your KYC status is now pending. We will review your documents and update your KYC status accordingly.",
-                    data={
-                        "kyc_status": "pending"
-                    }
+            else:
+                new_kyc: KYCTable = KYCTable(
+                    account_id=user.account_id,
+                    document_type=document_type,
+                    document_number=document_number,
+                    front_image_url=url_results[0],
+                    back_image_url=url_results[1],
+                    user_face_image_url=url_results[2],
+                    user_gender=user_gender,
+                    date_of_birth=date_of_birth
                 )
-
-            # update user kyc info
-            user_kyc = KYCTable(
-                user_id=user.account_id,
-                document_type=document_type,
-                front_image_url=url_results[0],
-                back_image_url=url_results[1],
-                user_face_image_url=url_results[2]
-            )
-
-            self.db.add(user_kyc)
-            self.db.commit()
-            self.db.refresh(user_kyc)
+                self.db.add(new_kyc)
+                self.db.commit()
+                self.db.refresh(new_kyc)
 
             return GlobalResponse(
                 success=True,
-                message="KYC documents submitted successfully. Your KYC status is now pending. We will review your documents and update your KYC status accordingly.",
+                message="KYC documents resubmitted successfully. Your KYC status is now pending. We will review your documents and update your KYC status accordingly.",
                 data={
                     "kyc_status": "pending"
                 }
@@ -329,5 +323,6 @@ class UserServices:
         except Exception as e:
             print(f"{AnsiColor.RED}ERROR{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-            
+
+
 

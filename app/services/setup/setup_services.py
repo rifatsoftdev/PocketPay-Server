@@ -1,16 +1,209 @@
-from datetime import timedelta
+from decimal import Decimal
+from uuid import uuid4
+from datetime import datetime, timezone
 
 from fastapi import BackgroundTasks, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.constants import AnsiColor, String
-from app.enums import NotificationType, ActivityStatus
-from app.models import SessionTable, SettingsTable, AdminTable, CountryTable, AccountTable, WalletTable, AppConfigTable
+from app.enums import NotificationType, ActivityStatus, TransactionType, TransactionMethod, FeeType, FeePayer, FeeCalculationType
+from app.models import TransactionFeeTable, SettingsTable, AdminTable, CountryTable, AccountTable, WalletTable, AppConfigTable
 from app.schema import GlobalResponse, CancelDeleteAccountRequest
 from app.utils import Generators, Hashing
 
 from app.models.admin_table import AdminRole
 from app.services.auth.user_repository import UserRepository
+
+
+DEFAULT_TRANSACTION_FEES = [
+    # DEPOSIT
+    {
+        "transaction_type": TransactionType.DEPOSIT,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.DEPOSIT_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+    {
+        "transaction_type": TransactionType.DEPOSIT,
+        "transaction_method": TransactionMethod.BANK,
+        "fee_type": FeeType.DEPOSIT_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+    {
+        "transaction_type": TransactionType.DEPOSIT,
+        "transaction_method": TransactionMethod.MFS,
+        "fee_type": FeeType.DEPOSIT_FEE,
+        "calculation_type": FeeCalculationType.PERCENTAGE,
+        "fee_value": Decimal("1.00"),
+        "minimum_fee": Decimal("5"),
+        "maximum_fee": Decimal("50"),
+        "fee_payer": FeePayer.SENDER,
+    },
+
+    # WITHDRAW
+    {
+        "transaction_type": TransactionType.WITHDRAW,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.WITHDRAWAL_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+    {
+        "transaction_type": TransactionType.WITHDRAW,
+        "transaction_method": TransactionMethod.AGENT,
+        "fee_type": FeeType.WITHDRAWAL_FEE,
+        "calculation_type": FeeCalculationType.PERCENTAGE,
+        "fee_value": Decimal("1.00"),
+        "minimum_fee": Decimal("5"),
+        "maximum_fee": Decimal("20"),
+        "fee_payer": FeePayer.SENDER,
+    },
+    {
+        "transaction_type": TransactionType.WITHDRAW,
+        "transaction_method": TransactionMethod.MFS,
+        "fee_type": FeeType.WITHDRAWAL_FEE,
+        "calculation_type": FeeCalculationType.PERCENTAGE,
+        "fee_value": Decimal("1.50"),
+        "minimum_fee": Decimal("10"),
+        "maximum_fee": Decimal("50"),
+        "fee_payer": FeePayer.SENDER,
+    },
+    {
+        "transaction_type": TransactionType.WITHDRAW,
+        "transaction_method": TransactionMethod.BANK,
+        "fee_type": FeeType.WITHDRAWAL_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("10"),
+        "fee_payer": FeePayer.SENDER,
+    },
+
+    # SEND MONEY
+    {
+        "transaction_type": TransactionType.SEND_MONEY,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.TRANSFER_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+    {
+        "transaction_type": TransactionType.SEND_MONEY,
+        "transaction_method": TransactionMethod.EXTERNAL,
+        "fee_type": FeeType.TRANSFER_FEE,
+        "calculation_type": FeeCalculationType.PERCENTAGE,
+        "fee_value": Decimal("1.00"),
+        "minimum_fee": Decimal("5"),
+        "maximum_fee": Decimal("50"),
+        "fee_payer": FeePayer.SENDER,
+    },
+    {
+        "transaction_type": TransactionType.SEND_MONEY,
+        "transaction_method": TransactionMethod.BANK,
+        "fee_type": FeeType.TRANSFER_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("10"),
+        "fee_payer": FeePayer.SENDER,
+    },
+    {
+        "transaction_type": TransactionType.SEND_MONEY,
+        "transaction_method": TransactionMethod.MFS,
+        "fee_type": FeeType.TRANSFER_FEE,
+        "calculation_type": FeeCalculationType.PERCENTAGE,
+        "fee_value": Decimal("1.00"),
+        "minimum_fee": Decimal("5"),
+        "maximum_fee": Decimal("30"),
+        "fee_payer": FeePayer.SENDER,
+    },
+
+    # PAYMENT
+    {
+        "transaction_type": TransactionType.PAYMENT,
+        "transaction_method": TransactionMethod.MERCHANT,
+        "fee_type": FeeType.SERVICE_FEE,
+        "calculation_type": FeeCalculationType.PERCENTAGE,
+        "fee_value": Decimal("1.00"),
+        "minimum_fee": Decimal("0"),
+        "maximum_fee": Decimal("100"),
+        "fee_payer": FeePayer.MERCHANT,
+    },
+
+    # BILL PAYMENT
+    {
+        "transaction_type": TransactionType.BILL_PAYMENT,
+        "transaction_method": TransactionMethod.EXTERNAL,
+        "fee_type": FeeType.CONVENIENCE_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("5"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
+    # MOBILE RECHARGE
+    {
+        "transaction_type": TransactionType.MOBILE_RECHARGE,
+        "transaction_method": TransactionMethod.EXTERNAL,
+        "fee_type": FeeType.PROCESSING_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
+    # DONATION
+    {
+        "transaction_type": TransactionType.DONATION,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.SERVICE_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
+    # REWARD
+    {
+        "transaction_type": TransactionType.REWARD,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.SERVICE_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
+    # CASHBACK
+    {
+        "transaction_type": TransactionType.CASHBACK,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.SERVICE_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
+    # REFUND
+    {
+        "transaction_type": TransactionType.REFUND,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.SERVICE_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
+    # REVERSAL
+    {
+        "transaction_type": TransactionType.REVERSAL,
+        "transaction_method": TransactionMethod.INTERNAL,
+        "fee_type": FeeType.SERVICE_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+]
+
+
 
 
 class SetupServices(UserRepository):
@@ -224,5 +417,36 @@ class SetupServices(UserRepository):
 
         return True
 
+    def seed_transaction_fees(self):
+        now = datetime.now(timezone.utc)
 
+        try:
+            for fee in DEFAULT_TRANSACTION_FEES:
+                exists = (
+                    self.db.query(TransactionFeeTable)
+                    .filter(
+                        TransactionFeeTable.transaction_type == fee["transaction_type"],
+                        TransactionFeeTable.transaction_method == fee["transaction_method"],
+                        TransactionFeeTable.fee_type == fee["fee_type"],
+                        TransactionFeeTable.is_active.is_(True),
+                    ).first()
+                )
+
+                if exists:
+                    continue
+
+                self.db.add(
+                    TransactionFeeTable(
+                        fee_id=str(uuid4()),
+                        effective_from=now,
+                        is_active=True,
+                        **fee,
+                    )
+                )
+
+            self.db.commit()
+
+        except Exception:
+            self.db.rollback()
+            raise
 

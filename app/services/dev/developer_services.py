@@ -4,14 +4,14 @@ from sqlalchemy import or_
 from decimal import Decimal
 
 from app.constants import String, AnsiColor
-from app.enums import TransactionType, PaymentMethods, TransactionDirection, TransactionStatus, NotificationType
+from app.enums import TransactionType, TransactionMethod, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import PaymentRequest, GlobalResponse
 from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
 from app.utils import Generators, TimezoneHelpers
 
 from app.services.auth.user_verification import UserVerificationService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
-from app.router.notify_router import check_online_user
+# from app.router.websocket_router import check_online_user
 
 
 class DeveloperServices:
@@ -124,9 +124,6 @@ class DeveloperServices:
             dev_wallet.available_balance += amount
             dev_wallet.last_updated = TimezoneHelpers.utcnow()
 
-            self.db.commit()
-            self.db.refresh(transaction)
-
             # Notify the Payer
             notificationServices = NotificationServices(
                 db=self.db,
@@ -139,7 +136,7 @@ class DeveloperServices:
                     context={
                         "amount": amount,
                         "receiver": receiver_account,
-                        "provider": dev_user.f,
+                    "provider": dev_user.account_id,
                         "reference": payload.refarence or "N/A",
                         "transaction_id": transaction_id,
                     },
@@ -149,6 +146,9 @@ class DeveloperServices:
                     push=True,
                 )
             )
+
+            self.db.commit()
+            self.db.refresh(transaction)
 
             # Notify Developer via WebSocket
             self.background_tasks.add_task(

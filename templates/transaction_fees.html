@@ -1,0 +1,168 @@
+{% extends 'components/base_admin.html' %}
+{% set active_page = 'transaction-fees' %}
+
+{% block title %}Transaction Fees{% endblock %}
+{% block page_title %}Transaction Fees{% endblock %}
+
+{% block header_actions %}
+<button class="btn btn-outline-primary btn-sm" type="button" onclick="loadTransactionFees()">Refresh</button>
+{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <p class="text-muted">Fees configured for each transaction type and method.</p>
+        <div id="feeAlert" class="alert d-none" role="alert"></div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Transaction</th><th>Method</th><th>Fee type</th><th>Calculation</th>
+                        <th>Fee value</th><th>Min</th><th>Max</th><th>Payer</th><th>Status</th><th></th>
+                    </tr>
+                </thead>
+                <tbody id="feeRows">
+                    <tr><td colspan="10" class="text-center text-muted py-4">Loading fees...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="feeEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="feeEditForm">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5">Edit transaction fee</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editFeeId">
+                <div class="mb-3"><label class="form-label" for="editCalculationType">Calculation type</label><select class="form-select" id="editCalculationType"></select></div>
+                <div class="mb-3"><label class="form-label" for="editFeeValue">Fee value</label><input class="form-control" id="editFeeValue" type="number" min="0" step="0.0001" required></div>
+                <div class="row">
+                    <div class="col"><label class="form-label" for="editMinimumFee">Minimum fee</label><input class="form-control" id="editMinimumFee" type="number" min="0" step="0.01"></div>
+                    <div class="col"><label class="form-label" for="editMaximumFee">Maximum fee</label><input class="form-control" id="editMaximumFee" type="number" min="0" step="0.01"></div>
+                </div>
+                <div class="mt-3 mb-3"><label class="form-label" for="editFeePayer">Fee payer</label><select class="form-select" id="editFeePayer"></select></div>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="editFeeActive"><label class="form-check-label" for="editFeeActive">Active</label></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save fee</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let feeEditModal;
+    let feeOptions = { calculation_types: [], fee_payers: [] };
+
+    function feeEscape(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+        })[char]);
+    }
+
+    function showFeeAlert(message, type = "danger") {
+        const alert = document.getElementById("feeAlert");
+        alert.className = `alert alert-${type}`;
+        alert.textContent = message;
+        alert.classList.remove("d-none");
+    }
+
+    async function loadTransactionFees() {
+        const rows = document.getElementById("feeRows");
+        document.getElementById("feeAlert").classList.add("d-none");
+        try {
+            const response = await fetch("/admin/transaction-fees/list", {
+                headers: Auth.getAuthHeader(),
+                credentials: "include"
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.detail || result.message || "Could not load fees");
+
+            feeOptions = result.data;
+            rows.innerHTML = "";
+            if (!feeOptions.fees.length) {
+                rows.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No transaction fee records found.</td></tr>';
+                return;
+            }
+
+            feeOptions.fees.forEach(fee => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${feeEscape(fee.transaction_type)}</td>
+                    <td>${feeEscape(fee.transaction_method || "Any")}</td>
+                    <td>${feeEscape(fee.fee_type)}</td>
+                    <td>${feeEscape(fee.calculation_type)}</td>
+                    <td>${feeEscape(fee.fee_value)}</td>
+                    <td>${feeEscape(fee.minimum_fee ?? "—")}</td>
+                    <td>${feeEscape(fee.maximum_fee ?? "—")}</td>
+                    <td>${feeEscape(fee.fee_payer)}</td>
+                    <td><span class="badge ${fee.is_active ? "text-bg-success" : "text-bg-secondary"}">${fee.is_active ? "Active" : "Inactive"}</span></td>
+                    <td>${feeOptions.can_edit ? `<button class="btn btn-sm btn-outline-primary" type="button" data-fee-id="${feeEscape(fee.fee_id)}">Edit</button>` : ""}</td>
+                `;
+                row.querySelector("[data-fee-id]")?.addEventListener("click", () => openFeeEditor(fee));
+                rows.appendChild(row);
+            });
+        } catch (error) {
+            rows.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Failed to load transaction fees.</td></tr>';
+            showFeeAlert(error.message || "Could not load fees");
+        }
+    }
+
+    function fillSelect(id, values, selected) {
+        const select = document.getElementById(id);
+        select.innerHTML = values.map(value => `<option value="${feeEscape(value)}" ${value === selected ? "selected" : ""}>${feeEscape(value.replaceAll("_", " "))}</option>`).join("");
+    }
+
+    function openFeeEditor(fee) {
+        document.getElementById("editFeeId").value = fee.fee_id;
+        document.getElementById("editFeeValue").value = fee.fee_value;
+        document.getElementById("editMinimumFee").value = fee.minimum_fee ?? "";
+        document.getElementById("editMaximumFee").value = fee.maximum_fee ?? "";
+        document.getElementById("editFeeActive").checked = fee.is_active;
+        fillSelect("editCalculationType", feeOptions.calculation_types, fee.calculation_type);
+        fillSelect("editFeePayer", feeOptions.fee_payers, fee.fee_payer);
+        feeEditModal.show();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        feeEditModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("feeEditModal"));
+        loadTransactionFees();
+        document.getElementById("feeEditForm").addEventListener("submit", async event => {
+            event.preventDefault();
+            const feeId = document.getElementById("editFeeId").value;
+            const minimum = document.getElementById("editMinimumFee").value;
+            const maximum = document.getElementById("editMaximumFee").value;
+            const payload = {
+                calculation_type: document.getElementById("editCalculationType").value,
+                fee_value: document.getElementById("editFeeValue").value,
+                minimum_fee: minimum === "" ? null : minimum,
+                maximum_fee: maximum === "" ? null : maximum,
+                fee_payer: document.getElementById("editFeePayer").value,
+                is_active: document.getElementById("editFeeActive").checked
+            };
+            try {
+                const response = await fetch(`/admin/transaction-fees/${encodeURIComponent(feeId)}`, {
+                    method: "PUT",
+                    headers: { ...Auth.getAuthHeader(), "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.detail || result.message || "Could not update fee");
+                feeEditModal.hide();
+                showFeeAlert("Transaction fee updated.", "success");
+                await loadTransactionFees();
+            } catch (error) {
+                showFeeAlert(error.message || "Could not update fee");
+            }
+        });
+    });
+</script>
+{% endblock %}

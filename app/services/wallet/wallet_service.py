@@ -9,11 +9,9 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from app.constants import AnsiColor, String, ENV
 from app.utils import Generators, Helpers
-from app.enums import ActivityStatus, PaymentMethods, TransactionDirection, TransactionStatus, TransactionType
+from app.enums import ActivityStatus, TransactionMethod, TransactionDirection, TransactionStatus, TransactionType
 from app.models import MobileOperatorTable, TransactionTable, AccountTable, WalletTable
 from app.schema import GlobalResponse, MobileRechargeRequest, SendMoneyRequest
-
-from app.services.auth.user_verification import UserVerificationService
 
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
@@ -80,22 +78,7 @@ class WalletService:
         with open(JSON_DB, "w") as file:
             json.dump(data, file, indent=4)
     
-    def service_charge(self, amount: Decimal) -> ServiceChargeData:
-        charge_percent = Decimal(str(ENV.SERVICE_CHARGE))
-        amount = Decimal(str(amount))
-
-        if amount < 0:
-            raise ValueError("Amount cannot be negative.")
-        if charge_percent < 0:
-            raise ValueError("Service charge percentage cannot be negative.")
-
-        charge = (amount * charge_percent / Decimal("100")).quantize(
-            Decimal("0.01"),
-            rounding=ROUND_HALF_UP
-        )
-
-        return ServiceChargeData(amount, charge, amount + charge)
-
+    
     @staticmethod
     def _phone_lookup_values(phone: str) -> set[str]:
         phone = (phone or "").strip()
@@ -119,126 +102,6 @@ class WalletService:
 
         return {value for value in values if value}
     
-    def process_transaction(
-        self,
-        sender_id: str,
-        receiver_id: str,
-        amount: Decimal,
-        trx_type: TransactionType
-    ) -> bool:
-        try:
-            if amount <= 0:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Amount must be greater than zero"
-                )
-
-            if sender_id == receiver_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Sender and receiver cannot be same"
-                )
-
-            sender_wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == sender_id
-            ).with_for_update().first()
-
-            receiver_wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == receiver_id
-            ).with_for_update().first()
-
-            if not sender_wallet:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Sender's wallet not found"
-                )
-
-            if not receiver_wallet:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Receiver's wallet not found"
-                )
-
-            sender = self.db.query(AccountTable).filter(
-                AccountTable.user_id == sender_id
-            ).first()
-            receiver = self.db.query(AccountTable).filter(
-                AccountTable.user_id == receiver_id
-            ).first()
-
-            if not sender:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Sender not found"
-                )
-
-            if not receiver:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Receiver not found"
-                )
-
-            charge: ServiceChargeData = self.service_charge(amount)
-
-            if sender_wallet.balance < charge.total:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=String.INSUFFICIENT_BALANCE
-                )
-
-            sender_account = (sender.country_code + sender.phone_number) if sender.phone_number else (sender.email_address or sender.user_id)
-            receiver_account = (
-                f"{receiver.country_code or ''}{receiver.phone_number}"
-                if receiver.phone_number
-                else (receiver.email_address or receiver.user_id)
-            )
-
-            transaction = TransactionTable(
-                transaction_id=Generators.generate_transaction_id(),
-                transaction_type=trx_type,
-                method=PaymentMethods.WALLET,
-                sender_user_id=sender_id,
-                sender_account=sender_account,
-                receiver_user_id=receiver_id,
-                receiver_account=receiver_account,
-                account_id=None,
-                account_name=None,
-                currency=sender_wallet.currency or "BDT",
-                amount=charge.amount,
-                service_charge=charge.charge,
-                reference="N/A",
-                direction=TransactionDirection.OUT,
-                status=TransactionStatus.SUCCESS
-            )
-
-            self.db.add(transaction)
-            self.db.flush()
-
-            sender_wallet.balance -= charge.total
-            sender_wallet.total_debits = (sender_wallet.total_debits or Decimal("0")) + charge.total
-            sender_wallet.last_updated = Helpers.utc6dhaka()
-
-            receiver_wallet.balance += charge.amount
-            receiver_wallet.total_credits = (receiver_wallet.total_credits or Decimal("0")) + charge.amount
-            receiver_wallet.last_updated = Helpers.utc6dhaka()
-
-            self.__take_profit(charge.charge)
-
-            self.db.commit()
-
-            return True
-
-        except HTTPException:
-            self.db.rollback()
-            raise
-
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=String.SERVER_ERROR
-            )
     
     def cancel_transaction(self, tnx_id: str) -> GlobalResponse:
         try:
@@ -486,7 +349,7 @@ class WalletService:
                 )
 
                 notificationServices.send_notification(NotificationData(
-                    user_id=receiver.user_id,
+                    user_id=receiver.account_id,
                     template="transaction.receive_money",
                     context={
                         "amount": charge.amount,
@@ -498,7 +361,7 @@ class WalletService:
                 ))
 
                 notificationServices.send_notification(NotificationData(
-                    user_id=sender.user_id,
+                    user_id=sender.account_id,
                     template="transaction.send_money",
                     context={
                         "amount": charge.amount,

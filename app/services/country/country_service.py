@@ -196,7 +196,7 @@ class CountryService(TokenGenerators):
 
                 notificationServices.send_notification(
                     NotificationData(
-                        user_id=user.user_id,
+                        user_id=user.account_id,
                         title="New Country Added Request Received",
                         template="admin.custom",
                         context={

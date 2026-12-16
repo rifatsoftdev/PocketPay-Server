@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from app.constants import String, AnsiColor, ENV
 from app.enums import NotificationType
 from app.schema import ForgetPasswordRequest, GlobalResponse, ResetPasswordRequest, ChangePasswordRequest
-from app.models import ResetPasswordTable, NotificationTable
+from app.models import ResetPasswordTable
 
 from app.services.auth.token_service import TokenGenerators
 from app.utils import Hashing
@@ -94,15 +94,6 @@ class PasswordService():
             )
             
             # user Notification
-            new_notification = NotificationTable(
-                target_id=user.user_id,
-                type=NotificationType.ALERT,
-                title="Reset Password Request Detected",
-                body=f"We have received a password reset request for your account from {ip} IP address. Make sure you have your email address with you."
-            )
-            self.db.add(new_notification)
-            self.db.flush()
-
             # real time notification
             notificationServices = NotificationServices(
                 db=self.db,
@@ -111,7 +102,7 @@ class PasswordService():
 
             notificationServices.send_notification(
                 data=NotificationData(
-                    user_id=user.user_id,
+                    user_id=user.account_id,
                     template="auth.password.reset.request",
                     context={
                         "ip": ip,
@@ -126,7 +117,6 @@ class PasswordService():
             # db commit and refresh
             self.db.commit()
             self.db.refresh(rst_password)
-            self.db.refresh(new_notification)
 
             return GlobalResponse(
                 success=True,
@@ -217,15 +207,6 @@ class PasswordService():
             user.password_hash = Hashing.create_hash(new_password)
 
             # user Notification
-            new_notification = NotificationTable(
-                target_id=user.user_id,
-                type=NotificationType.ALERT,
-                title="Password Reset Successful",
-                body=f"Your password has been successfully reset on ip address {ip}."
-            )
-            self.db.add(new_notification)
-            self.db.flush()
-
             # real time notification
             notificationServices = NotificationServices(
                 db=self.db,
@@ -234,7 +215,7 @@ class PasswordService():
 
             notificationServices.send_notification(
                 data=NotificationData(
-                    user_id=user.user_id,
+                    user_id=user.account_id,
                     template="auth.password.reset.success",
                     context={
                         "ip": ip,
@@ -247,7 +228,6 @@ class PasswordService():
             )
 
             self.db.commit()
-            self.db.refresh(new_notification)
             self.db.refresh(user)
             self.db.refresh(rst_password)
 
@@ -290,15 +270,6 @@ class PasswordService():
 
             ip: str = self.request.client.host
 
-            new_notification = NotificationTable(
-                target_id=user.user_id,
-                type=NotificationType.ALERT,
-                title="Password Changed",
-                body=f"Your password was changed from IP {ip}. If this wasn't you, reset your password immediately."
-            )
-            self.db.add(new_notification)
-            self.db.flush()
-
             # real time notification
             notificationServices = NotificationServices(
                 db=self.db,
@@ -307,7 +278,7 @@ class PasswordService():
             
             notificationServices.send_notification(
                 data=NotificationData(
-                    user_id=user.user_id,
+                    user_id=user.account_id,
                     template="auth.password.changed",
                     context={
                         "ip": ip,
@@ -321,7 +292,6 @@ class PasswordService():
 
             self.db.commit()
             self.db.refresh(user)
-            self.db.refresh(new_notification)
 
             return GlobalResponse(
                 success=True,

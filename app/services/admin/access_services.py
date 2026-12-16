@@ -10,7 +10,7 @@ from datetime import datetime, timezone, timedelta
 from app.constants import AnsiColor, String
 from app.enums import NotificationType, NotificationCreator, TransactionStatus, KYCStatus
 from app.models import (
-    DeletedUserTable, NotificationTable, SettingsTable,
+    DeletedUserTable, SettingsTable,
     AdminTable, DeletedUserTable, TransactionTable, WalletTable, KYCTable
 )
 from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotifyRequest
@@ -627,16 +627,6 @@ class AdminAccessServices(UserVerificationService):
                 + (f"Reason: {payload.rejection_reason}" if payload.rejection_reason else "")
             )
 
-            # Create notification for the user
-            notification = NotificationTable(
-                target_id=payload.user_id,
-                type=NotificationType.ALERT,
-                title=notification_title,
-                body=notification_body,
-                creator=NotificationCreator.ADMIN
-            )
-            self.db.add(notification)
-
             try:
                 notification_service = NotificationServices(
                     db=self.db,
@@ -657,7 +647,8 @@ class AdminAccessServices(UserVerificationService):
                         },
                         push=True,
                         email=False,
-                        sms=False
+                        sms=False,
+                        creator=NotificationCreator.ADMIN,
                     )
                 )
             except Exception as e:
@@ -695,34 +686,14 @@ class AdminAccessServices(UserVerificationService):
             if not notification_body:
                 raise HTTPException(status_code=400, detail="Notification message is required")
 
-            user = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.user_id == target_user_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == target_user_id
             ).first()
             
             if not user:
                 raise HTTPException(status_code=404, detail="User not found")
 
-            settings: SettingsTable = user.settings
-            push_allowed = payload.send_push and (settings.allow_notifications if settings else True)
-
-            # Store notification in DB
-            notification = NotificationTable(
-                target_id=target_user_id,
-                type=notification_type,
-                title=payload.title,
-                body=notification_body,
-                img_url=payload.image_url,
-                meta_data={
-                    "button_text": payload.button_text,
-                    "button_link": payload.button_link,
-                    "send_push": push_allowed,
-                    "send_email": payload.send_email,
-                    "send_sms": payload.send_sms,
-                },
-                creator=NotificationCreator.ADMIN
-            )
-            self.db.add(notification)
-            self.db.commit()
+            push_allowed = payload.send_push
 
             try:
                 notification_service = NotificationServices(
@@ -747,9 +718,17 @@ class AdminAccessServices(UserVerificationService):
                         image_url=payload.image_url,
                         push=push_allowed,
                         email=payload.send_email,
-                        sms=payload.send_sms
+                        sms=payload.send_sms,
+                        creator=NotificationCreator.ADMIN,
+                        metadata={
+                            "button_text": payload.button_text,
+                            "button_link": payload.button_link,
+                            "send_email": payload.send_email,
+                            "send_sms": payload.send_sms,
+                        },
                     )
                 )
+                self.db.commit()
             except Exception as e:
                 print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Admin notification delivery failed: {e}")
 

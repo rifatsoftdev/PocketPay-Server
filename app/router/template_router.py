@@ -125,6 +125,19 @@ async def admin_transactions(request: Request):
     )
 
 
+@template_router.get("/admin/transaction-fees")
+async def admin_transaction_fees(request: Request):
+    access_token = request.cookies.get("admin_access_token")
+    if not access_token:
+        return RedirectResponse("/admin/login")
+
+    return templates.TemplateResponse(
+        request=request,
+        name="transaction_fees.html",
+        context={},
+    )
+
+
 
 
 # ==============================================================================

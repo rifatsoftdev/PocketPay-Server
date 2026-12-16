@@ -5,6 +5,7 @@ from app.constants import AnsiColor, String
 from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
 from app.utils.helpers import utcnow
+from app.services.admin.admin_verification import AdminVerificationService
 
 
 class OfferServices:
@@ -17,6 +18,13 @@ class OfferServices:
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
+
+    def _verify_admin(self) -> None:
+        AdminVerificationService(
+            db=self.db,
+            background_tasks=self.background_tasks,
+            request=self.request,
+        ).verify_authorization()
 
     def _offer_to_dict(self, offer: OfferTable) -> dict:
         return {
@@ -32,6 +40,7 @@ class OfferServices:
     
     def create_offer(self, payload: OfferCreateRequest) -> GlobalResponse:
         try:
+            self._verify_admin()
             offer = OfferTable(
                 image_url=payload.image_url,
                 title=payload.title,
@@ -63,6 +72,7 @@ class OfferServices:
 
     def update_offer(self, payload: OfferUpdateRequest) -> GlobalResponse:
         try:
+            self._verify_admin()
             offer = self.db.query(OfferTable).filter(OfferTable.id == payload.offer_id).first()
 
             if not offer:
@@ -102,6 +112,7 @@ class OfferServices:
 
     def delete_offer(self, offer_id) -> GlobalResponse:
         try:
+            self._verify_admin()
             offer = self.db.query(OfferTable).filter(OfferTable.id == offer_id).first()
 
             if not offer:

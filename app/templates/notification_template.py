@@ -2,7 +2,7 @@ from enum import Enum
 from typing import Any
 
 from app.constants import String
-from app.templates.email_template import main_structure
+from app.templates.emails.base import main_structure
 
 
 class NotificationTemplate:

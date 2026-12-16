@@ -2,7 +2,7 @@
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
 
-from app.constants import ENV
+from app.constants import ENV, AnsiColor
 from app.core.logger import logger
 
 
@@ -32,6 +32,7 @@ class SendGridEmail:
             response = self.client.send(message)
 
             if 200 <= response.status_code < 300:
+                print(f"{AnsiColor.GREEN}INFO{AnsiColor.RESET}:     Email sent successfully to {to_email}")
                 logger.info(f"Email accepted by SendGrid: {response.status_code}")
                 return True
 

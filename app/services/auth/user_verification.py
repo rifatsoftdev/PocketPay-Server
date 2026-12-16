@@ -70,7 +70,7 @@ class UserVerificationService():
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Missing Authorization header"
                 )
-
+            
             if not authorization.startswith("Bearer "):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -92,7 +92,7 @@ class UserVerificationService():
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.INVALID_TOKEN_TYPE
                 )
-
+            
             user: AccountTable = self.db.query(AccountTable).filter(
                 AccountTable.account_id == payload.get("sub")
             ).first()
@@ -102,7 +102,6 @@ class UserVerificationService():
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.USER_NOT_FOUND
                 )
-
             settings: SettingsTable = user.settings
             user_kyc: KYCTable = user.user_kyc
             sessions: List[SessionTable] = user.sessions
@@ -112,7 +111,7 @@ class UserVerificationService():
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.SETTINGS_NOT_FOUND
                 )
-
+            
             if (settings.account_locked):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -132,7 +131,7 @@ class UserVerificationService():
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.VERIFY_KYC_FIRST
                 )
-
+            
             # Get current session
             current_session: SessionTable = None
             session: SessionTable
@@ -152,12 +151,12 @@ class UserVerificationService():
                     detail=String.SESSION_NOT_FOUND
                 )
             
-            if not current_session.is_login:
-                # print(9)
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.USER_NOT_LOGIN
-                )
+            # if not current_session.is_login:
+            #     # print(9)
+            #     raise HTTPException(
+            #         status_code=status.HTTP_401_UNAUTHORIZED,
+            #         detail=String.USER_NOT_LOGIN
+            #     )
             
             ip_address = self.request.client.host if self.request.client else None
             current_session.last_seen_at = TimezoneHelpers.utcnow()

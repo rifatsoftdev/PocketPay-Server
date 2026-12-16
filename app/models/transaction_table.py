@@ -2,8 +2,7 @@ from sqlalchemy import Column, String, DateTime, ForeignKey, Enum, Numeric, JSON
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
-from app.enums import TransactionType, TransactionStatus
-from app.enums import PaymentMethods
+from app.enums import TransactionType, TransactionStatus, TransactionMethod
 from app.utils.helpers import utcnow
 
 
@@ -38,7 +37,7 @@ class TransactionTable(Base):
     )
 
     method = Column(
-        Enum(PaymentMethods),
+        Enum(TransactionMethod),
         nullable=False
     )
 

@@ -1,0 +1,29 @@
+from app.templates.sms import (
+    AuthenticationSMS,
+    TransactionSMS,
+    SecuritySMS,
+)
+
+# OTP
+sms = AuthenticationSMS.verification_otp(
+    otp="482913",
+    expires_in=5,
+)
+
+# Money sent
+sms = TransactionSMS.money_sent(
+    amount="500.00",
+    currency="BDT",
+    recipient="017XXXXXXXX",
+    txn_id="TXN123456",
+)
+
+# Login alert
+sms = SecuritySMS.new_login(
+    device_name="Android Phone",
+)
+
+await sms_service.send_sms(
+    phone_number="017XXXXXXXX",
+    message=sms["body"],
+)

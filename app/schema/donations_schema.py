@@ -40,9 +40,9 @@ class DonationResponse(BaseModel):
 
     organization_id: int
     organization_name: str
-    organization_logo: str
+    organization_logo: Optional[str] = None
     description: str
 
-    min_amount: Decimal
-    max_amount: Decimal
+    min_amount: Optional[Decimal] = None
+    max_amount: Optional[Decimal] = None
 

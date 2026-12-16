@@ -4,18 +4,18 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.core.database import get_db
-from app.constants import AnsiColor, String, ENV
+from app.constants import AnsiColor, String
 
 from app.utils import Hashing, TimezoneHelpers
 from app.models import SessionTable, AdminTable
-from app.models.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
+from app.models.admin_table import AdminRole, ROLE_PERMISSIONS
 
 
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 
 
 
-class AdminVerificationService(TokenGenerators):
+class AdminVerificationService():
     def __init__(
         self,
         db: Session = None,
@@ -25,7 +25,10 @@ class AdminVerificationService(TokenGenerators):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-        super().__init__(self.db)
+        super().__init__()
+
+    def get_current_admin(self, request: Request, db: Session) -> AdminTable:
+        return AdminVerificationService(db=db, request=request).verify_authorization()
 
     def _get_role_permissions(self, admin: AdminTable) -> List[str]:
         return ROLE_PERMISSIONS.get(AdminRole(admin.role), [])
@@ -138,7 +141,7 @@ class AdminVerificationService(TokenGenerators):
             Dependency function that checks for moderator+ role
         """
         async def moderator_dependency(request: Request, db: Session = Depends(get_db)):
-            current_admin = await self.get_current_admin(request, db)
+            current_admin = self.get_current_admin(request, db)
             admin_role = AdminRole(current_admin.role)
             if admin_role not in [AdminRole.MODERATOR, AdminRole.SUPER_ADMIN]:
                 raise HTTPException(
@@ -155,135 +158,101 @@ class AdminVerificationService(TokenGenerators):
         admin_password: str = None
     ) -> AdminTable:
         try:
-            authorization: str = self.request.headers.get("Authorization")
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
+            if self.request is None or self.db is None:
+                raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-
-            # if not authorization:
-            #     raise HTTPException(
-            #         status_code=status.HTTP_401_UNAUTHORIZED,
-            #         detail="Missing Authorization header"
-            #     )
-
-            # if not authorization.startswith("Bearer "):
-            #     raise HTTPException(
-            #         status_code=status.HTTP_401_UNAUTHORIZED,
-            #         detail="Invalid token format"
-            #     )
+            device_uuid = self.request.headers.get("X-Device-UUID")
+            device_name = self.request.headers.get("X-Device-Name")
+            device_type = self.request.headers.get("X-Device-Type")
+            platform = self.request.headers.get("X-Platform")
+            has_device_headers = all((device_uuid, device_name, device_type, platform))
+            is_html_navigation = (
+                self.request.method == "GET"
+                and "text/html" in self.request.headers.get("Accept", "")
+            )
+            if not has_device_headers and not is_html_navigation:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="X-Device-UUID, X-Device-Name, X-Device-Type and X-Platform headers are required",
+                )
 
             access_token = self.request.cookies.get("admin_access_token")
             refresh_token = self.request.cookies.get("admin_refresh_token")
-
-            payload: dict | None = self._decode_token(access_token) if access_token else None
-            refreshed_access_token = None
+            token_service = TokenService()
+            payload = token_service.decode_token(
+                access_token,
+                audience="pocketpay-api",
+                issuer="pocketpay.dting.online",
+            ) if access_token else None
 
             if not payload or payload.get("type") != "access":
-                refresh_payload = self._decode_token(refresh_token) if refresh_token else None
+                refresh_payload = token_service.decode_token(refresh_token) if refresh_token else None
                 if not refresh_payload or refresh_payload.get("type") != "refresh":
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail="Access token expired or missing; refresh token is invalid or expired."
+                        detail="Access token is missing or expired and refresh token is invalid or expired",
                     )
+                payload = refresh_payload
 
-                admin_id = refresh_payload.get("admin_id")
-                if not admin_id:
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail=String.INVALID_TOKEN
-                    )
+            admin_id = payload.get("sub")
+            if not admin_id:
+                raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
 
-                admin: AdminTable = self.db.query(AdminTable).filter(
-                    AdminTable.admin_id == admin_id
-                ).first()
-                if not admin:
-                    raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail=String.ADMIN_NOT_FOUND
-                    )
-                if not admin.is_active:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Admin account is inactive"
-                    )
-
-                refreshed_access_token = self._create_token(
-                    data={key: value for key, value in refresh_payload.items() if key not in {"exp", "type"}},
-                    token_type="access",
-                    expire_min=ENV.ACCESS_EXPIRE_MIN,
-                )
-                self.request.state.refreshed_admin_access_token = refreshed_access_token
-                return admin
-
-            if payload.get("type") != "access":
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_TOKEN_TYPE
-                )
-
-            # fetch admin
-            admin: AdminTable = self.db.query(AdminTable).filter(
-                AdminTable.admin_id == payload.get("admin_id")
-            ).first()
-
+            admin = self.db.query(AdminTable).filter(AdminTable.admin_id == admin_id).first()
             if not admin:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.ADMIN_NOT_FOUND
-                )
-
-            
+                raise HTTPException(status_code=404, detail=String.ADMIN_NOT_FOUND)
             if not admin.is_active:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Admin account is inactive"
-                )
+                raise HTTPException(status_code=403, detail="Admin account is inactive")
 
-
-           
-            if advance_check and not Hashing.verify_password(admin_password, admin.password_hash):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.INVALID_PASSWORD
-                )
-
-            # fetch session
-            session = self.db.query(SessionTable).filter(
+            session_query = self.db.query(SessionTable).filter(
                 SessionTable.admin_id == admin.admin_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.device_type == device_type,
-                SessionTable.device_name == device_name,
-                SessionTable.platform == platform,
-                SessionTable.is_login == True
-            ).first()
-
-            if not session:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.SESSION_NOT_FOUND
+                SessionTable.is_login.is_(True),
+            )
+            token_session_id = payload.get("sid")
+            token_device_uuid = payload.get("device_uuid")
+            if token_session_id:
+                session_query = session_query.filter(SessionTable.session_id == token_session_id)
+            if has_device_headers:
+                session_query = session_query.filter(
+                    SessionTable.device_uuid == device_uuid,
+                    SessionTable.device_name == device_name,
+                    SessionTable.device_type == device_type,
+                    SessionTable.platform == platform,
                 )
-            
-            if not session.is_login:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=String.ADMIN_NOT_LOGIN
+            else:
+                if token_device_uuid:
+                    session_query = session_query.filter(
+                        SessionTable.device_uuid == token_device_uuid
+                    )
+                session_query = session_query.order_by(SessionTable.login_at.desc())
+
+            session = session_query.first()
+            if not session:
+                raise HTTPException(status_code=401, detail=String.SESSION_NOT_FOUND)
+
+            if token_device_uuid and token_device_uuid != session.device_uuid:
+                raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
+
+            if advance_check:
+                if not admin_password:
+                    raise HTTPException(status_code=400, detail="Admin password is required")
+                if not Hashing.verify_password(admin_password, admin.password_hash):
+                    raise HTTPException(status_code=401, detail=String.INVALID_PASSWORD)
+
+            if payload.get("type") == "refresh":
+                self.request.state.refreshed_admin_access_token = token_service.create_access_token(
+                    account_id=admin.admin_id,
+                    token_id=session.session_id,
+                    session_id=session.session_id,
                 )
 
             admin.role_permissions = self._get_role_permissions(admin)
             admin.token_payload = payload
-
             return admin
 
         except HTTPException:
             raise
-
-        except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
+        except Exception as exc:
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 

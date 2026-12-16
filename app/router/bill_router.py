@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Query
+from fastapi import APIRouter, Depends, BackgroundTasks, Query, Request
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
@@ -64,14 +64,14 @@ async def get_bill_categories(
 @bill_router.post("/pay-bill")
 async def pay_bill(
     request: PayBillRequest,
+    request_info: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     bill_service = BillServices(
         db=db,
         background_tasks=background_tasks,
-        request=None,
-        authorization=None
+        request=request_info,
     )
     
     return bill_service.pay_bill(request=request)
@@ -84,13 +84,14 @@ async def pay_bill(
 @bill_router.post("/new-provider")
 async def add_bill_provider(
     request: BillProviderCreateRequest, 
+    request_info: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     bill_service = BillServices(
         db=db, 
         background_tasks=background_tasks, 
-        request=None
+        request=request_info,
     )
 
     return bill_service.add_bill_provider(request=request)

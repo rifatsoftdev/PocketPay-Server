@@ -1,67 +1,38 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request, status
+from fastapi import HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
 from decimal import Decimal
 
-from app.core.database import get_db
 from app.constants import String, AnsiColor
-from app.models import WalletTable, TransactionTable, MobileOperatorTable, AdminTable
-from app.enums import NotificationType, ActivityStatus, TransactionType, TransactionStatus, TransactionDirection, PaymentMethods
+from app.models import MobileOperatorTable, AdminTable
+from app.enums import NotificationType, ActivityStatus, TransactionType
 from app.schema import MobileRechargeRequest, NewOperatorRequest, OperatorDeactivateRequest, OperatorActivateRequest, GlobalResponse
 from app.services.auth.token_service import TokenGenerators
-from app.utils import Generators, Hashing, Helpers
+from app.utils import Generators
 
-from app.services.wallet.wallet_service import WalletService, ServiceChargeData
+from app.services.admin.admin_verification import AdminVerificationService
 from app.services.auth.user_verification import UserVerificationService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.transaction.transaction_service import TransactionService
 
 
 
-class RechargeServices(WalletService, TokenGenerators):
+class RechargeServices(TokenGenerators):
     def __init__(
         self,
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
     ):
+        super().__init__()
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
 
     def _is_admin_request(self) -> bool:
         try:
-            if not self.authorization or not self.authorization.startswith("Bearer "):
-                return False
-
-            access_token = self.authorization.replace("Bearer ", "", 1)
-            token_payload = self._decode_token(access_token)
-
-            if not token_payload or token_payload.get("type") != "access":
-                return False
-
-            admin_id = token_payload.get("admin_id")
-            if not admin_id:
-                return False
-
-            admin = self.db.query(AdminTable).filter(
-                AdminTable.admin_id == admin_id,
-                AdminTable.is_active == True
-            ).first()
-
-            if not admin:
-                return False
-
-            sessions = self.db.query(AdminSessionTable).filter(
-                AdminSessionTable.admin_id == admin_id,
-                AdminSessionTable.is_login == True,
-                AdminSessionTable.access_token_hash.isnot(None)
-            ).all()
-
-            return any(
-                Hashing.verify_hash(access_token, session.access_token_hash)
-                for session in sessions
-            )
-
-        except Exception:
+            AdminVerificationService(db=self.db, request=self.request).verify_authorization()
+            return True
+        except HTTPException:
             return False
 
     def _operator_to_dict(self, operator: MobileOperatorTable, include_admin_fields: bool = False) -> dict:
@@ -85,8 +56,8 @@ class RechargeServices(WalletService, TokenGenerators):
     
     def get_operators(self, country_code: str) -> GlobalResponse:
         try:
-            if country_code:
-                country_code = "+" + country_code[1::]
+            if country_code and not country_code.startswith("+"):
+                country_code = "+" + country_code
 
             is_admin_request = self._is_admin_request()
             query = self.db.query(MobileOperatorTable)
@@ -137,22 +108,18 @@ class RechargeServices(WalletService, TokenGenerators):
     ) -> GlobalResponse:
         try:
             operator_id = payload.operator_id
-            number = payload.number
+            number = payload.number.strip()
             amount = Decimal(str(payload.amount))
-            reference = payload.refarence if payload.refarence else "N/A"
+            reference = payload.reference
 
             if amount <= 0:
                 raise HTTPException(status_code=400, detail="Amount must be greater than zero")
+            if not number:
+                raise HTTPException(status_code=400, detail="Mobile number is required")
 
-            user_verification_service = UserVerificationService(self.db)
-            user = user_verification_service.verify_user(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                android_id=payload.device_id,
-                android_uuid=payload.device_uuid,
-                password=payload.user_password,
-                advance_check=True
-            )
+            user = UserVerificationService(
+                db=self.db, request=self.request
+            ).verify_authorization(advance_check=True, user_password=payload.user_password)
 
             operator = self.db.query(MobileOperatorTable).filter(
                 MobileOperatorTable.operator_id == operator_id,
@@ -165,85 +132,33 @@ class RechargeServices(WalletService, TokenGenerators):
                     detail="Mobile operator not found"
                 )
 
-            wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == user.user_id
-            ).with_for_update().first()
-
-            if not wallet:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=String.WALLET_NOT_FOUND
-                )
-
-            charge: ServiceChargeData = self.service_charge(amount)
-
-            if wallet.balance < charge.total:
-                raise HTTPException(status_code=400, detail=String.INSUFFICIENT_BALANCE)
-
-            transaction_id = Generators.generate_transaction_id()
-            sender_account = (user.country_code + user.phone_number) if user.phone_number else (user.email_address or user.user_id)
-
-            transaction = TransactionTable(
-                transaction_id=transaction_id,
-                transaction_type=TransactionType.RECHARGE,
-                method=PaymentMethods.WALLET,
-                sender_user_id=user.user_id,
-                sender_account=sender_account,
+            transaction = TransactionService(
+                db=self.db,
+                background_tasks=self.background_tasks,
+                request=self.request,
+            ).process_external_transaction(
+                sender_account=user,
+                amount=amount,
+                tnx_type=TransactionType.MOBILE_RECHARGE,
                 receiver_account=number,
-                receiver_user_id=None,
+                reference=reference,
                 account_id=operator.operator_id,
                 account_name=operator.operator_name,
-                currency=wallet.currency or "BDT",
-                amount=charge.amount,
-                service_charge=charge.charge,
-                reference=reference,
-                direction=TransactionDirection.OUT,
-                status=TransactionStatus.SUCCESS
+                meta_data={"country_code": operator.country_code},
             )
-            self.db.add(transaction)
-            self.db.flush()
-
-            wallet.balance -= charge.total
-            wallet.total_debits = (wallet.total_debits or Decimal("0")) + charge.total
-            wallet.last_updated = Helpers.utc6dhaka()
+            transaction_id = transaction.transaction_id
+            service_charge = transaction.service_charge or Decimal("0")
+            total = amount + service_charge
             
-            try:
-                notificationServices = NotificationServices(
-                    db=self.db,
-                    background_tasks=self.background_tasks
-                )
-
-                notificationServices.send_notification(NotificationData(
-                    user_id=user.user_id,
-                    template="transaction.recharge",
-                    context={
-                        "amount": charge.amount,
-                        "number": number,
-                        "provider": operator.operator_name,
-                        "service_charge": charge.charge,
-                        "total": charge.total,
-                        "reference": reference,
-                        "transaction_id": transaction_id,
-                    },
-                    noty_type="transaction",
-                ))
-                
-            except Exception as e:
-                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Send money notification failed: {e}")
-
-            self.db.commit()
-            self.db.refresh(transaction)
-            self.db.refresh(wallet)
-
             return GlobalResponse(
                 success=True,
                 message="Mobile recharge successfully",
                 data={
                     "transaction_id": transaction_id,
-                    "amount": float(charge.amount),
-                    "service_charge": float(charge.charge),
-                    "total_deducted": float(charge.total),
-                    "status": TransactionStatus.SUCCESS.value
+                    "amount": float(amount),
+                    "service_charge": float(service_charge),
+                    "total_deducted": float(total),
+                    "status": transaction.status.value
                 }
             )
 
@@ -258,21 +173,9 @@ class RechargeServices(WalletService, TokenGenerators):
 
     def add_new_operator(self, payload: NewOperatorRequest) -> GlobalResponse:
         try:
-            # Helpers.print_payload(payload)
-            user_verification_service = UserVerificationService(
-                db=self.db,
-                background_tasks=self.background_tasks,
-                request=self.request,
-                authorization=self.authorization
-            )
-
-            user: AdminTable = user_verification_service.verify_admin(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                device_id=payload.android_id,
-                device_uuid=payload.android_uuid,
-                password=payload.user_password
-            )
+            user: AdminTable = AdminVerificationService(
+                db=self.db, background_tasks=self.background_tasks, request=self.request
+            ).verify_authorization(advance_check=True, admin_password=payload.user_password)
             
             # 🔍 Duplicate operator check (same name + country)
             existing_operator = self.db.query(MobileOperatorTable).filter(
@@ -296,13 +199,7 @@ class RechargeServices(WalletService, TokenGenerators):
                 logo_url=payload.logo_url,
                 operator_api=payload.operator_api,
                 status=ActivityStatus.PENDING,   # default
-                meta_data={
-                    "request_user": {
-                        "user_id": user.admin_id,
-                        "email_address": user.email,
-                        "full_name": user.full_name
-                    }
-                }
+                meta_data={"request_admin_id": user.admin_id}
             )
             self.db.add(new_operator)
             self.db.flush()
@@ -351,6 +248,7 @@ class RechargeServices(WalletService, TokenGenerators):
             )
 
         except HTTPException:
+            self.db.rollback()
             raise
 
         except Exception as e:
@@ -360,15 +258,9 @@ class RechargeServices(WalletService, TokenGenerators):
 
     def deactivate_operator(self, payload: OperatorDeactivateRequest):
         try:
-            user_verification_service = UserVerificationService(self.db)
-
-            user = user_verification_service.verify_admin(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                device_id=payload.device_id,
-                device_uuid=payload.device_uuid,
-                password=payload.user_password
-            )
+            user = AdminVerificationService(
+                db=self.db, background_tasks=self.background_tasks, request=self.request
+            ).verify_authorization(advance_check=True, admin_password=payload.user_password)
 
             operator = self.db.query(MobileOperatorTable).filter(
                 MobileOperatorTable.operator_id == payload.operator_id
@@ -381,7 +273,6 @@ class RechargeServices(WalletService, TokenGenerators):
                 )
 
             operator.status = ActivityStatus.INACTIVE
-            operator.updated_at = Helpers.utc6dhaka()
             self.db.commit()
             self.db.refresh(operator)
 
@@ -395,6 +286,7 @@ class RechargeServices(WalletService, TokenGenerators):
             )
 
         except HTTPException:
+            self.db.rollback()
             raise
 
         except Exception as e:
@@ -404,15 +296,9 @@ class RechargeServices(WalletService, TokenGenerators):
 
     def activate_operator(self, payload: OperatorActivateRequest):
         try:
-            user_verification_service = UserVerificationService(self.db)
-
-            user = user_verification_service.verify_admin(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                device_id=payload.device_id,
-                device_uuid=payload.device_uuid,
-                password=payload.user_password
-            )
+            user = AdminVerificationService(
+                db=self.db, background_tasks=self.background_tasks, request=self.request
+            ).verify_authorization(advance_check=True, admin_password=payload.user_password)
 
             operator = self.db.query(MobileOperatorTable).filter(
                 MobileOperatorTable.operator_id == payload.operator_id
@@ -425,7 +311,6 @@ class RechargeServices(WalletService, TokenGenerators):
                 )
 
             operator.status = ActivityStatus.ACTIVE
-            operator.updated_at = Helpers.utc6dhaka()
             self.db.commit()
             self.db.refresh(operator)
 
@@ -439,6 +324,7 @@ class RechargeServices(WalletService, TokenGenerators):
             )
 
         except HTTPException:
+            self.db.rollback()
             raise
 
         except Exception as e:

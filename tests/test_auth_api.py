@@ -28,7 +28,7 @@ def test_register_api(client, redis_test_client, device_headers):
     assert phone_otp is not None
 
     veryfication_response = client.post(
-        "/auth/verify-email-phone",
+        "/auth/register-verification",
         json={
             "registration_id": registration_id,
             "phone_otp": phone_otp,

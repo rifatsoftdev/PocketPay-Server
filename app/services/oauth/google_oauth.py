@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from google.oauth2 import id_token
 from google.auth.transport import requests
 
-from app.models import AccountTable, SessionTable, NotificationTable, UserProfileTable
+from app.models import AccountTable, SessionTable, UserProfileTable
 from app.enums import NotificationType
 from app.constants import ENV, String, AnsiColor
 from app.schema import GoogleLoginRequest, GlobalResponse, LinkGoogleAccountRequest
@@ -189,15 +189,6 @@ class GoogleOauth(TokenGenerators, UserRepository):
 
             ip: str = request.client.host
 
-            new_notification = NotificationTable(
-                target_id=user.account_id,
-                type=NotificationType.ALERT,
-                title="Google Account Linked",
-                body=f"Your Google account was linked from IP {ip}."
-            )
-            db.add(new_notification)
-            db.flush()
-
             notificationServices = NotificationServices(
                 db=db,
                 background_tasks=background_tasks
@@ -220,7 +211,6 @@ class GoogleOauth(TokenGenerators, UserRepository):
 
             db.commit()
             db.refresh(user)
-            db.refresh(new_notification)
 
             return GlobalResponse(
                 success=True,

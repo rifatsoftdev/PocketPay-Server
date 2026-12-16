@@ -13,7 +13,7 @@ from app.schema import (
     AccessTokenRequest, PhoneEmailVerificationRequest, LoginVerificationRequest
 )
 from app.services import (
-    GoogleOauth, TFAServices, RegistrationService, PasswordService, AccountServices
+    GoogleOauth, LoginServices, RegistrationService, PasswordService, AccountServices
 )
 
 
@@ -94,13 +94,13 @@ async def login(
     db: Session = Depends(get_db)
 ):
     """User login endpoint."""
-    accountServices = AccountServices(
+    loginServices = LoginServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
     )
 
-    return await accountServices.login(payload=payload)
+    return await loginServices.login(payload=payload)
 
 
 
@@ -115,13 +115,13 @@ async def login(
     db: Session = Depends(get_db)
 ):
     """User login endpoint."""
-    accountServices = AccountServices(
+    loginServices = LoginServices(
         db=db,
         background_tasks=background_tasks,
         request=request
     )
 
-    return await accountServices.login_verification(payload=payload)
+    return await loginServices.login_verification(payload=payload)
 
 
 
