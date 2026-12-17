@@ -2,7 +2,9 @@ from app.schema.auth_schemas import (
     LoginRequest, RegisterRequest, AccessTokenRequest, FCMTokenRequest,
     GoogleLoginRequest, DeleteAccountRequest, ResetPasswordRequest,
     ForgetPasswordRequest, PhoneEmailVerificationRequest, LoginVerificationRequest,
-    CancelDeleteAccountRequest, ChangePasswordRequest, LinkGoogleAccountRequest
+    CancelDeleteAccountRequest, ChangePasswordRequest, LinkGoogleAccountRequest,
+    LoginOTPResendRequest, RegistrationOTPResendRequest, ChangeEmailRequest,
+    ChangePhoneRequest, VerifyContactChangeRequest
 )
 from app.schema.bank_schema import BankListOutResponse, BankToPocketRequest, PocketToBankRequest
 from app.schema.bill_schemas import (
@@ -11,6 +13,10 @@ from app.schema.bill_schemas import (
 )
 from app.schema.country_schema import CountryResponse, NewCountryRequest, DisableCountryRequest
 from app.schema.dev_schema import PaymentRequest
+from app.schema.education_schema import (
+    EducationInstituteCreateRequest, EducationInstituteUpdateRequest,
+    EducationInstituteStatusRequest, EducationFeePaymentRequest,
+)
 from app.schema.donations_schema import (
     DonationResponse, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
 )

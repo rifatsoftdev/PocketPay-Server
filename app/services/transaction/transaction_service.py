@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.constants import String
 from app.models import AccountTable, WalletTable, TransactionTable
 from app.services.transaction.service_charge import ServiceChargeService
-from app.enums import TransactionType, TransactionMethod, TransactionDirection, TransactionStatus
+from app.enums import TransactionType, TransactionMethod, TransactionStatus
 from app.utils import TimezoneHelpers, Generators
 from app.services.notification.noticication_services import NotificationData, NotificationServices
 
@@ -95,7 +95,6 @@ class TransactionService:
                 amount=amount,
                 service_charge=service_charge,
                 reference=transaction_id,
-                direction=TransactionDirection.DEBIT,
                 status=TransactionStatus.SUCCESS
             )
 
@@ -172,6 +171,7 @@ class TransactionService:
 
             if tnx_type not in (
                 TransactionType.BILL_PAYMENT,
+                TransactionType.EDUCATION_FEE,
                 TransactionType.MOBILE_RECHARGE,
                 TransactionType.DONATION,
             ):
@@ -211,7 +211,6 @@ class TransactionService:
                     "provider_id": account_id,
                     "provider_name": account_name,
                 },
-                direction=TransactionDirection.DEBIT,
                 status=TransactionStatus.SUCCESS,
             )
             self.db.add(transaction)
@@ -222,6 +221,7 @@ class TransactionService:
 
             template = {
                 TransactionType.BILL_PAYMENT: "transaction.billpay",
+                TransactionType.EDUCATION_FEE: "transaction.billpay",
                 TransactionType.MOBILE_RECHARGE: "transaction.recharge",
                 TransactionType.DONATION: "transaction.donation",
             }[tnx_type]

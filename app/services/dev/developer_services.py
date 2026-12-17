@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.constants import String, AnsiColor
 from app.enums import TransactionType, TransactionMethod, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import PaymentRequest, GlobalResponse
-from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable
+from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable, AccountTable
 from app.utils import Generators, TimezoneHelpers
 
 from app.services.auth.user_verification import UserVerificationService
@@ -15,15 +15,6 @@ from app.services.notification.noticication_services import NotificationServices
 
 
 class DeveloperServices:
-    # Shared dictionary to store active developer websocket connections
-    developer_connections = {}
-
-    @staticmethod
-    async def send_dev_event(user_id: str, payload: dict):
-        ws = DeveloperServices.developer_connections.get(user_id)
-        if ws:
-            await ws.send_json(payload)
-
     def __init__(
         self,
         db: Session,
@@ -224,18 +215,14 @@ class DeveloperServices:
 
     def request_developer(self):
         try:
-            user_verification = UserVerificationService(self.db)
-            user = user_verification.verify_user(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                device_id=payload.device_id,
-                device_uuid=payload.device_uuid,
-                password=None
-            )
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
 
-            existing = self.db.query(DevTable).filter(
-                DevTable.user_id == user.user_id
-            ).first()
+            existing: DevTable = user.developer_credentials
 
             if existing:
                 message = "Developer already approved" if existing.status else "Developer request pending"
@@ -249,11 +236,11 @@ class DeveloperServices:
                     }
                 )
 
-            api_key = "DEVAPI" + Generators.generate_id()
-            secret_key = "DEVSEC" + Generators.generate_id()
+            api_key = Generators.generate_id("dev")
+            secret_key = "DEVSEC" + Generators.generate_id("dev")
 
             dev = DevTable(
-                user_id=user.user_id,
+                account_id=user.account_id,
                 api_key=api_key,
                 secret_key=secret_key,
                 status=False
@@ -282,24 +269,20 @@ class DeveloperServices:
 
     def cancel_developer(self):
         try:
-            user_verification = UserVerificationService(self.db)
-            user = user_verification.verify_user(
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                device_id=payload.device_id,
-                device_uuid=payload.device_uuid,
-                password=None
-            )
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
 
-            dev = self.db.query(DevTable).filter(
-                DevTable.user_id == user.user_id
-            ).first()
+            dev: DevTable = user.developer_credentials
 
             if not dev:
                 raise HTTPException(status_code=404, detail="Developer request not found")
 
             dev.status = False
-            dev.updated_at = Helpers.utc6dhaka()
+            # dev.updated_at = TimezoneHelpers.utcnow()
             self.db.commit()
             self.db.refresh(dev)
 
@@ -320,3 +303,6 @@ class DeveloperServices:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+
+

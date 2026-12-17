@@ -1,0 +1,131 @@
+{% extends 'components/base_admin.html' %}
+{% set active_page = 'education-institutes' %}
+
+{% block title %}Education Institutes{% endblock %}
+{% block page_title %}Education Institutes{% endblock %}
+
+{% block header_actions %}
+<button class="header-btn" onclick="loadInstitutes()" title="Refresh"><i class="fas fa-sync-alt"></i></button>
+{% endblock %}
+
+{% block content %}
+<div class="profile-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="mb-0"><i class="fas fa-graduation-cap"></i> Institute Management</h3>
+        <button class="btn btn-primary btn-sm" onclick="openInstituteForm()"><i class="fas fa-plus"></i> Add Institute</button>
+    </div>
+    <div class="card-body">
+        <div class="d-flex gap-2 mb-3">
+            <input class="form-control" id="instituteSearch" placeholder="Search by institute name or code">
+            <button class="btn btn-outline-primary" onclick="loadInstitutes()">Search</button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead><tr><th>Code</th><th>Institute</th><th>Type</th><th>Status</th><th>Fee limits</th><th class="text-end">Actions</th></tr></thead>
+                <tbody id="institutesBody"><tr><td colspan="6" class="text-center">Loading institutes...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="profile-card mt-4" id="instituteFormCard" style="display:none">
+    <div class="card-header"><h3 id="formTitle" class="mb-0">Add institute</h3></div>
+    <div class="card-body">
+        <form id="instituteForm" class="row g-3">
+            <input type="hidden" id="instituteId">
+            <div class="col-md-4"><label class="form-label">Institute code</label><input class="form-control" id="instituteCode" required maxlength="50"></div>
+            <div class="col-md-4"><label class="form-label">Institute name</label><input class="form-control" id="instituteName" required maxlength="200"></div>
+            <div class="col-md-4"><label class="form-label">Type</label><input class="form-control" id="instituteType" placeholder="School, college, university"></div>
+            <div class="col-md-6"><label class="form-label">Logo URL</label><input class="form-control" id="logoUrl" type="url"></div>
+            <div class="col-md-3"><label class="form-label">Minimum fee</label><input class="form-control" id="minAmount" type="number" min="0" step="0.01"></div>
+            <div class="col-md-3"><label class="form-label">Maximum fee</label><input class="form-control" id="maxAmount" type="number" min="0" step="0.01"></div>
+            <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" id="description" rows="2"></textarea></div>
+            <div class="col-12"><label class="form-label">Extra data (JSON)</label><textarea class="form-control" id="metaData" rows="2" placeholder='{"payment_reference_label":"Student ID"}'></textarea></div>
+            <div class="col-12 d-flex gap-2"><button class="btn btn-primary" type="submit">Save institute</button><button class="btn btn-light" type="button" onclick="closeInstituteForm()">Cancel</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const api = "/admin/education/institutes";
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+async function loadInstitutes() {
+    const search = document.getElementById("instituteSearch").value.trim();
+    const response = await fetch(`${api}?page=1&limit=200&search=${encodeURIComponent(search)}`, {credentials:"same-origin", headers:Auth.getAuthHeader()});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load institutes");
+    const rows = result.data?.institutes || [];
+    window.instituteRecords = Object.fromEntries(rows.map(item => [item.institute_id, item]));
+    document.getElementById("institutesBody").innerHTML = rows.length ? rows.map(item => `
+      <tr>
+        <td class="font-monospace">${esc(item.institute_code)}</td>
+        <td><strong>${esc(item.institute_name)}</strong><div class="small text-muted">${esc(item.description)}</div></td>
+        <td>${esc(item.institute_type || "—")}</td>
+        <td><span class="badge ${item.status === "active" ? "bg-success" : "bg-secondary"}">${esc(item.status)}</span></td>
+        <td>${esc(item.min_amount ?? "—")} – ${esc(item.max_amount ?? "—")}</td>
+        <td class="text-end text-nowrap">
+          <button class="btn btn-sm btn-outline-primary" onclick="editInstituteById(${item.institute_id})">Edit</button>
+          <button class="btn btn-sm ${item.status === "active" ? "btn-outline-danger" : "btn-outline-success"}" onclick="toggleInstitute(${item.institute_id}, ${item.status !== "active"})">${item.status === "active" ? "Deactivate" : "Activate"}</button>
+        </td>
+      </tr>`).join("") : '<tr><td colspan="6" class="text-center text-muted py-4">No institutes found</td></tr>';
+}
+
+function openInstituteForm(item = null) {
+    document.getElementById("instituteFormCard").style.display = "block";
+    document.getElementById("formTitle").textContent = item ? "Edit institute" : "Add institute";
+    document.getElementById("instituteId").value = item?.institute_id || "";
+    document.getElementById("instituteCode").value = item?.institute_code || "";
+    document.getElementById("instituteName").value = item?.institute_name || "";
+    document.getElementById("instituteType").value = item?.institute_type || "";
+    document.getElementById("logoUrl").value = item?.logo_url || "";
+    document.getElementById("minAmount").value = item?.min_amount || "";
+    document.getElementById("maxAmount").value = item?.max_amount || "";
+    document.getElementById("description").value = item?.description || "";
+    document.getElementById("metaData").value = JSON.stringify(item?.meta_data || {}, null, 2);
+    document.getElementById("instituteFormCard").scrollIntoView({behavior:"smooth"});
+}
+function editInstituteById(id) {
+    const item = (window.instituteRecords || {})[id];
+    if (item) openInstituteForm(item);
+}
+function closeInstituteForm() { document.getElementById("instituteFormCard").style.display = "none"; }
+
+document.getElementById("instituteForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    let metaData;
+    try { metaData = JSON.parse(document.getElementById("metaData").value || "{}"); }
+    catch { alert("Extra data must be valid JSON"); return; }
+    const nullable = id => document.getElementById(id).value.trim() || null;
+    const body = {
+        institute_code: document.getElementById("instituteCode").value.trim(),
+        institute_name: document.getElementById("instituteName").value.trim(),
+        institute_type: nullable("instituteType"), logo_url: nullable("logoUrl"),
+        description: document.getElementById("description").value.trim(),
+        min_amount: nullable("minAmount"), max_amount: nullable("maxAmount"), meta_data: metaData
+    };
+    const id = document.getElementById("instituteId").value;
+    const response = await fetch(id ? `${api}/${id}` : api, {
+        method: id ? "PATCH" : "POST", credentials:"same-origin",
+        headers:{...Auth.getAuthHeader(), "Content-Type":"application/json"}, body:JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok) { alert(result.detail || "Could not save institute"); return; }
+    closeInstituteForm(); await loadInstitutes();
+});
+
+async function toggleInstitute(id, isActive) {
+    const response = await fetch(`${api}/${id}/status`, {
+        method:"PATCH", credentials:"same-origin", headers:{...Auth.getAuthHeader(), "Content-Type":"application/json"},
+        body:JSON.stringify({is_active:isActive})
+    });
+    const result = await response.json();
+    if (!response.ok) { alert(result.detail || "Could not update institute status"); return; }
+    await loadInstitutes();
+}
+
+loadInstitutes().catch(error => { document.getElementById("institutesBody").innerHTML = `<tr><td colspan="6" class="text-danger">${esc(error.message)}</td></tr>`; });
+</script>
+{% endblock %}

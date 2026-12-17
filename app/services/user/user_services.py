@@ -3,16 +3,13 @@ from typing import Optional
 
 from fastapi import HTTPException, Request, BackgroundTasks, UploadFile, status
 from sqlalchemy.orm import Session
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from app.constants import AnsiColor, String, ENV
-from app.enums import KYCStatus
-from app.router.qr_router import ALLOWED_TYPES, MAX_SIZE
+from app.enums import KYCStatus, Gender, DocumentType
 from app.schema import GlobalResponse, SettingsUserResponse, UserProfileResponse, AccountProfileResponse, SessionUserResponse
 from app.models import SessionTable, AccountTable, SettingsTable, KYCTable, UserProfileTable
-from app.utils import Helpers
 
-from app.services.auth.user_verification import UserVerificationService
 from app.utils.cloudinary_storage import CloudinaryStorage
 
 
@@ -218,6 +215,26 @@ class UserServices:
         user_face_image: UploadFile
     ):
         try:
+            try:
+                birth_datetime = datetime.combine(date.fromisoformat(str(date_of_birth)), time.min)
+                normalized_document_type = str(document_type).strip().lower()
+                document_aliases = {
+                    "national id (nid)": DocumentType.NATIONAL_ID,
+                    "national id": DocumentType.NATIONAL_ID,
+                    "nid": DocumentType.NATIONAL_ID,
+                    "passport": DocumentType.PASSPORT,
+                    "driving license": DocumentType.DRIVING_LICENSE,
+                    "driving_license": DocumentType.DRIVING_LICENSE,
+                    "birth certificate": DocumentType.BIRTH_CERTIFICATE,
+                    "birth_certificate": DocumentType.BIRTH_CERTIFICATE,
+                }
+                document_enum = document_aliases.get(normalized_document_type)
+                if document_enum is None:
+                    document_enum = DocumentType(normalized_document_type)
+                gender_enum = Gender(str(user_gender).strip().lower())
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=400, detail="Invalid date of birth, document type, or gender")
+
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
@@ -284,7 +301,10 @@ class UserServices:
             
             elif (old_kyc and old_kyc.kyc_status == KYCStatus.REJECTED.value):
                 # update kyc info
-                old_kyc.document_type = document_type
+                old_kyc.document_type = document_enum
+                old_kyc.document_number = document_number
+                old_kyc.user_gender = gender_enum
+                old_kyc.date_of_birth = birth_datetime
                 old_kyc.front_image_url = url_results[0]
                 old_kyc.back_image_url = url_results[1]
                 old_kyc.user_face_image_url = url_results[2]
@@ -297,13 +317,13 @@ class UserServices:
             else:
                 new_kyc: KYCTable = KYCTable(
                     account_id=user.account_id,
-                    document_type=document_type,
+                    document_type=document_enum,
                     document_number=document_number,
                     front_image_url=url_results[0],
                     back_image_url=url_results[1],
                     user_face_image_url=url_results[2],
-                    user_gender=user_gender,
-                    date_of_birth=date_of_birth
+                    user_gender=gender_enum,
+                    date_of_birth=birth_datetime
                 )
                 self.db.add(new_kyc)
                 self.db.commit()

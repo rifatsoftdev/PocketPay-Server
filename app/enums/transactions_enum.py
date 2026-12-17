@@ -7,6 +7,7 @@ class TransactionType(str, PyEnum):
     SEND_MONEY = "send_money"
     PAYMENT = "payment"
     BILL_PAYMENT = "bill_payment"
+    EDUCATION_FEE = "education_fee"
     MOBILE_RECHARGE = "mobile_recharge"
     DONATION = "donation"
     REWARD = "reward"

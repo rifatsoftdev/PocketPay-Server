@@ -189,6 +189,17 @@ async def admin_donation_create(request: Request):
 
 # ==============================================================================
 
+@template_router.get("/admin/education-institutes")
+async def admin_education_institutes(request: Request):
+    if not request.cookies.get("admin_access_token"):
+        return RedirectResponse("/admin/login")
+    return templates.TemplateResponse(
+        request=request,
+        name="education_institutes.html",
+        context={},
+    )
+
+
 @template_router.get("/admin/countries")
 async def admin_countries(request: Request):
     # Check if admin is logged in via cookie or token

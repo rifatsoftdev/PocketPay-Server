@@ -14,7 +14,7 @@ from app.models import (
     AdminTable, DeletedUserTable, TransactionTable, WalletTable, KYCTable
 )
 from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotifyRequest
-from app.utils import Helpers, Generators, Hashing
+from app.utils import Helpers, Generators, Hashing, TimezoneHelpers
 
 from admin.schema.admin_schema import *
 
@@ -265,18 +265,17 @@ class AdminAccessServices(UserVerificationService):
                 query = query.filter(
                     or_(
                         TransactionTable.transaction_id.ilike(f"%{search}%"),
-                        TransactionTable.sender_user_id.ilike(f"%{search}%"),
-                        TransactionTable.receiver_user_id.ilike(f"%{search}%"),
-                        TransactionTable.reference.ilike(f"%{search}%"),
-                        TransactionTable.account_name.ilike(f"%{search}%")
+                        TransactionTable.sender_account_id.ilike(f"%{search}%"),
+                        TransactionTable.receiver_account_id.ilike(f"%{search}%"),
+                        TransactionTable.reference.ilike(f"%{search}%")
                     )
                 )
             if transaction_id:
                 query = query.filter(TransactionTable.transaction_id == transaction_id)
             if sender_id:
-                query = query.filter(TransactionTable.sender_user_id.ilike(f"%{sender_id}%"))
+                query = query.filter(TransactionTable.sender_account_id.ilike(f"%{sender_id}%"))
             if receiver_id:
-                query = query.filter(TransactionTable.receiver_user_id.ilike(f"%{receiver_id}%"))
+                query = query.filter(TransactionTable.receiver_account_id.ilike(f"%{receiver_id}%"))
             if transaction_type:
                 query = query.filter(TransactionTable.transaction_type == transaction_type)
             if status:
@@ -302,8 +301,8 @@ class AdminAccessServices(UserVerificationService):
             for tx in transactions:
                 transaction_list.append({
                     "transaction_id": tx.transaction_id,
-                    "sender_user_id": tx.sender_user_id,
-                    "receiver_user_id": tx.receiver_user_id,
+                    "sender_user_id": tx.sender_account_id,
+                    "receiver_user_id": tx.receiver_account_id,
                     "transaction_type": tx.transaction_type.value if tx.transaction_type else None,
                     "amount": float(tx.amount),
                     "currency": tx.currency,
@@ -526,12 +525,15 @@ class AdminAccessServices(UserVerificationService):
         kyc_pending_list = []
 
         for kycList in kycLists:
-            user = self.db.query(DeletedUserTable).filter(DeletedUserTable.user_id == kycList.user_id).first()
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == kycList.account_id
+            ).first()
+            profile = user.user_profile if user else None
 
             kyc_pending_list.append({
                 "kyc_id": None,
-                "user_id": kycList.user_id,
-                "full_name": user.full_name if user else "Unknown",
+                "user_id": kycList.account_id,
+                "full_name": profile.full_name if profile else "Unknown",
                 "email_address": user.email_address if user else "Unknown",
                 "document_type": kycList.document_type,
                 "document_number": kycList.document_number,
@@ -556,20 +558,21 @@ class AdminAccessServices(UserVerificationService):
             user_id = self.request.path_params.get("user_id")
             
             kyc_record = self.db.query(KYCTable).filter(
-                KYCTable.user_id == user_id
+                KYCTable.account_id == user_id
             ).first()
 
             if not kyc_record:
                 raise HTTPException(status_code=404, detail="KYC request not found for this user")
 
-            user = self.db.query(DeletedUserTable).filter(DeletedUserTable.user_id == user_id).first()
+            user = self.db.query(AccountTable).filter(AccountTable.account_id == user_id).first()
+            profile = user.user_profile if user else None
 
             return GlobalResponse(
                 success=True,
                 message="KYC request details retrieved successfully",
                 data={
-                    "user_id": kyc_record.user_id,
-                    "full_name": user.full_name if user else "Unknown",
+                    "user_id": kyc_record.account_id,
+                    "full_name": profile.full_name if profile else "Unknown",
                     "email_address": user.email_address if user else "Unknown",
                     "phone_number": user.phone_number if user else "Unknown",
                     "document_type": kyc_record.document_type,
@@ -785,8 +788,8 @@ class AdminAccessServices(UserVerificationService):
 
             request_list = []
             for delete_request in delete_requests:
-                user = self.db.query(DeletedUserTable).filter(
-                    DeletedUserTable.account_id == delete_request.account_id
+                user = self.db.query(AccountTable).filter(
+                    AccountTable.account_id == delete_request.account_id
                 ).first()
                 wallet = self.db.query(WalletTable).filter(
                     WalletTable.account_id == delete_request.account_id
@@ -844,7 +847,7 @@ class AdminAccessServices(UserVerificationService):
     ) -> GlobalResponse:
         try:
             delete_request: DeletedUserTable = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.account_id == request_id
+                DeletedUserTable.id == request_id
             ).first()
 
             if not delete_request:
@@ -853,14 +856,14 @@ class AdminAccessServices(UserVerificationService):
             if delete_request.is_processed:
                 raise HTTPException(status_code=400, detail="Delete account request already processed")
 
-            user = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.account_id == delete_request.account_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == delete_request.account_id
             ).first()
 
             if not user:
                 delete_request.is_processed = True
-                delete_request.processed_at = Helpers.utc6dhaka()
-                delete_request.updated_at = Helpers.utc6dhaka()
+                delete_request.processed_at = TimezoneHelpers.utcnow()
+                delete_request.updated_at = TimezoneHelpers.utcnow()
                 self.db.commit()
 
                 return GlobalResponse(
@@ -877,26 +880,23 @@ class AdminAccessServices(UserVerificationService):
             #     session.access_token_hash = None
             #     session.refresh_token_hash = None
             #     session.fcm_token = None
-            #     session.logout_at = Helpers.utc6dhaka()
+            #     session.logout_at = TimezoneHelpers.utcnow()
 
             # if user.settings:
             #     user.settings.account_locked = True
 
             anonymized_email = f"d{delete_request.id}@deleted.local"
-            user.full_name = "Deleted User"
             user.email_address = anonymized_email
-            user.country_code = None
-            user.phone_number = None
             user.password_hash = None
-            user.profile_image_url = None
-            user.phone_verified = False
-            user.email_verified = False
             user.link_google = None
-            user.updated_at = Helpers.utc6dhaka()
+            user.updated_at = TimezoneHelpers.utcnow()
+            if user.user_profile:
+                user.user_profile.full_name = "Deleted User"
+                user.user_profile.profile_image_url = None
 
             delete_request.is_processed = True
-            delete_request.processed_at = Helpers.utc6dhaka()
-            delete_request.updated_at = Helpers.utc6dhaka()
+            delete_request.processed_at = TimezoneHelpers.utcnow()
+            delete_request.updated_at = TimezoneHelpers.utcnow()
 
             self.db.commit()
 
@@ -905,7 +905,7 @@ class AdminAccessServices(UserVerificationService):
                 message="Account deletion request approved successfully",
                 data={
                     "request_id": request_id,
-                    "user_id": delete_request.user_id,
+                    "user_id": delete_request.account_id,
                     "processed_at": delete_request.processed_at,
                     "note": payload.note
                 }
@@ -926,7 +926,7 @@ class AdminAccessServices(UserVerificationService):
     ) -> GlobalResponse:
         try:
             delete_request = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.account_id == request_id
+                DeletedUserTable.id == request_id
             ).first()
 
             if not delete_request:
@@ -935,8 +935,8 @@ class AdminAccessServices(UserVerificationService):
             if delete_request.is_processed:
                 raise HTTPException(status_code=400, detail="Delete account request already processed")
 
-            user = self.db.query(DeletedUserTable).filter(
-                DeletedUserTable.account_id == delete_request.account_id
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == delete_request.account_id
             ).first()
 
             user_id = delete_request.account_id

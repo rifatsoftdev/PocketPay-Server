@@ -1,66 +1,86 @@
-import qrcode, io
+import io
+import json
 
-from fastapi import APIRouter, HTTPException
+import qrcode
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
+from pydantic import EmailStr
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from app.constants.colors import AnsiColor
-from app.schema.qr_schema import QRRequest
-
+from app.core.database import get_db
+from app.models import AccountTable
 
 
 qr_router = APIRouter()
 
-ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
-MAX_SIZE = 5 * 1024 * 1024  # 5MB
 
-
-"""
-QRTYPE
-self, paybill, donation, sendmoney, recharge
-"""
-
-
-
-
-# ==============================================================================
-
-@qr_router.post("/generate-qr")
-async def generate_qr_api(request: QRRequest):
+@qr_router.get("/generate-qr")
+async def generate_qr_api(
+    request: Request,
+    db: Session = Depends(get_db),
+    email_address: EmailStr = Query(...),
+):
+    """Generate the authenticated user's personal payment QR from their email."""
     try:
-        data_str = request.model_dump_json()
+        user_agent: str = request.headers.get("User-Agent")
+        device_uuid: str = request.headers.get("X-Device-UUID")
+        device_name: str = request.headers.get("X-Device-Name")
+        device_type: str = request.headers.get("X-Device-Type")
+        platform: str = request.headers.get("X-Platform")
+        user: AccountTable = request.state.user
 
+        authenticated_user: AccountTable | None = getattr(request.state, "user", None)
+
+        if not authenticated_user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required",
+            )
+
+        target_user = db.query(AccountTable).filter(
+            func.lower(AccountTable.email_address) == str(email_address).lower()
+        ).first()
+
+        if not target_user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        
+        if target_user.account_id != authenticated_user.account_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only generate your own personal QR",
+            )
+
+        qr_data = {
+            "qr_type": "self",
+            "email_address": target_user.email_address,
+        }
         qr = qrcode.QRCode(
-            version=1,
+            version=None,
             error_correction=qrcode.constants.ERROR_CORRECT_H,
             box_size=10,
             border=4,
         )
-
-        qr.add_data(data_str)
+        qr.add_data(json.dumps(qr_data, separators=(",", ":")))
         qr.make(fit=True)
 
-        img = qr.make_image(fill_color="black", back_color="white")
-
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        buf.seek(0)
+        image = qr.make_image(fill_color="black", back_color="white")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        buffer.seek(0)
 
         return StreamingResponse(
-            buf,
+            buffer,
             media_type="image/png",
-            headers={"Content-Disposition": "inline; filename=qr.png"}
+            headers={"Content-Disposition": "inline; filename=personal-qr.png"},
         )
-
+    
     except HTTPException:
         raise
 
-    except Exception as e:
-        print(f"{AnsiColor.RED}INFO{AnsiColor.RED}:     {e}")
+    except Exception as exc:
+        print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: QR generation failed: {exc}")
         raise HTTPException(status_code=500, detail="QR generation failed")
 
-
-
-
-
-# ==============================================================================
-# ==============================================================================
+    

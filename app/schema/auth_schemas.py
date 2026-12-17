@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from typing import Optional
 
 
@@ -21,6 +21,13 @@ class PhoneEmailVerificationRequest(BaseModel):
     registration_id: str
     phone_otp: str
     email_otp: str
+
+
+class RegistrationOTPResendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    registration_id: str
+    method: str  # email or sms
 
 
 # Schemas for Google Login
@@ -63,6 +70,33 @@ class LoginVerificationRequest(BaseModel):
     otp: str
 
 
+class LoginOTPResendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp_token: str
+
+
+class ChangeEmailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_email_address: EmailStr
+    user_password: str
+
+
+class ChangePhoneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    country_code: str
+    phone_number: str
+    user_password: str
+
+
+class VerifyContactChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp: str = Field(min_length=6, max_length=6)
+
+
 
 # Schema for get new access token
 class AccessTokenRequest(BaseModel):
@@ -85,6 +119,21 @@ class ForgetPasswordRequest(BaseModel):
     email_address: Optional[EmailStr] = None
     country_code: Optional[str] = None
     phone_number: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_login_credentials(self):
+        if self.email_address:
+            if self.phone_number or self.country_code:
+                raise ValueError("Provide either email address or phone number, not both.")
+
+        elif self.phone_number:
+            if not self.country_code:
+                raise ValueError("Country code is required when using phone number.")
+
+        else:
+            raise ValueError("Either email address or phone number is required.")
+
+        return self
 
 
 # Schema for reset password

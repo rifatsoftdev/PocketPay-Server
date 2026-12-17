@@ -1,12 +1,9 @@
-from fastapi import HTTPException, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
-from app.core.database import get_db
-from app.utils import Generators, Hashing, Validator, Helpers
-from app.models import AccountTable, UserProfileTable, WalletTable, SettingsTable, SessionTable
+from app.utils import Generators, Hashing
+from app.models import AccountTable, UserProfileTable, WalletTable, SettingsTable
 from app.utils.hashing import Hashing
-from app.constants.string import String
 
 
 

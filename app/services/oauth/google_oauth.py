@@ -12,11 +12,11 @@ from app.schema import GoogleLoginRequest, GlobalResponse, LinkGoogleAccountRequ
 
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 from app.services.auth.user_repository import UserRepository
 
 
-class GoogleOauth(TokenGenerators, UserRepository):
+class GoogleOauth(UserRepository):
     def __init__(
         self,
         db: Session,
@@ -87,24 +87,21 @@ class GoogleOauth(TokenGenerators, UserRepository):
                     self.db.refresh(user)
             
             session_id = str(uuid.uuid4())
+            token_id = str(uuid.uuid4())
 
             # Generate access token
-            token_claims = {
-                "user_id": user.account_id,
-                "account_id": user.account_id,
-                "session_id": session_id,
-                "email_address": user.email_address,
-                "device_uuid": device_uuid,
-            }
-            access_token = self._create_token(
-                data=token_claims,
-                token_type="access",
-                expire_min=ENV.ACCESS_EXPIRE
+            tokenService = TokenService()
+            
+            access_token = tokenService.create_access_token(
+                account_id=user.account_id,
+                token_id=token_id,
+                session_id=session_id
             )
-            refresh_token = self._create_token(
-                data=token_claims,
-                token_type="refresh",
-                expire_day=ENV.REFRESH_EXPIRE
+            refresh_token = tokenService.create_refresh_token(
+                token_id=token_id,
+                account_id=user.account_id,
+                session_id=session_id,
+                device_uuid=device_uuid
             )
 
             session = SessionTable(

@@ -24,6 +24,7 @@ class Generators:
             "country": "CNT",
             "operator": "OPR",
             "wallet": "WAL",
+            "dev": "DEV"
         }
 
         return prefixes.get(type, "GEN") + uid

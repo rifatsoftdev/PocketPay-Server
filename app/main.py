@@ -34,6 +34,8 @@ from app.router.country_router import country_router
 from app.router.dev_router import dev_router
 from app.router.donation_router import donation_router
 from app.router.history_router import history_router
+from app.router.education_router import education_router
+from app.router.admin_education_router import admin_education_router
 from app.router.websocket_router import websocket_router
 from app.router.offer_router import offer_router
 from app.router.qr_router import qr_router
@@ -141,6 +143,7 @@ app.add_middleware(
         "/donation/organization-edit/",
         "/recharge/operators",
         "/recharge/new-operator",
+        "/recharge/operator-update",
         "/recharge/deactivate-operator",
         "/recharge/activate-operator",
         "/offer/offers",
@@ -155,6 +158,10 @@ app.add_middleware(
         "/auth/login-verification",
         "/auth/google-login",
         "/auth/refresh-access-token",
+        "/auth/forget-password",
+        "/auth/forget-password/",
+        "/forget-password/",
+        "/auth/set-password",
     ],
     protected_prefixes=[
         "/bank",
@@ -250,6 +257,7 @@ app.include_router(admin_access_router, prefix="/admin", tags=["Admin Management
 app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"])   # check
 app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
 app.include_router(transaction_fee_router, prefix="/admin/transaction-fees", tags=["Admin Transaction Fees"])
+app.include_router(admin_education_router, prefix="/admin/education", tags=["Admin Education Institutes"])
 
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])            # check
 app.include_router(bank_router, prefix="/bank", tags=["Bank Management"])           # check
@@ -257,6 +265,7 @@ app.include_router(bill_router, prefix="/bill", tags=["Bill Payment"])          
 app.include_router(country_router, prefix="/country", tags=["Countries"])           # check
 app.include_router(dev_router, prefix="/dev", tags=["Development"])                 # check
 app.include_router(donation_router, prefix="/donation", tags=["Donations"])         # check
+app.include_router(education_router, prefix="/education", tags=["Education Fee Payment"])
 app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
 app.include_router(websocket_router, prefix="/ws", tags=["Notifications"])             # check
 app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check

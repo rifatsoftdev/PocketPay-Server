@@ -1,6 +1,4 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional
-from decimal import Decimal
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 
@@ -8,9 +6,4 @@ from decimal import Decimal
 class QRRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    qr_type: str
-    full_name: Optional[str] = None
-    phone_number: str
-    email_address: Optional[str] = None
-    amount: Optional[Decimal] = None
-    currency: Optional[str] = None
+    email_address: EmailStr

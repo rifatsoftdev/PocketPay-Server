@@ -162,6 +162,16 @@ DEFAULT_TRANSACTION_FEES = [
         "fee_payer": FeePayer.PLATFORM,
     },
 
+    # EDUCATION FEE
+    {
+        "transaction_type": TransactionType.EDUCATION_FEE,
+        "transaction_method": TransactionMethod.EXTERNAL,
+        "fee_type": FeeType.PROCESSING_FEE,
+        "calculation_type": FeeCalculationType.FIXED,
+        "fee_value": Decimal("0"),
+        "fee_payer": FeePayer.PLATFORM,
+    },
+
     # REWARD
     {
         "transaction_type": TransactionType.REWARD,

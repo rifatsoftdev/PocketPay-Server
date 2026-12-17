@@ -66,7 +66,7 @@ async def request_developer(
         request=request,
     )
 
-    return developerServices.request_developer(payload=None)
+    return developerServices.request_developer()
 
 
 

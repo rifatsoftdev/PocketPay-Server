@@ -4,17 +4,20 @@ import uuid
 
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from typing import List
 
 from app.constants import AnsiColor, String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
-from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable
+from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable
 from app.schema import (
     GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
-    FCMTokenRequest, AccessTokenRequest, SessionUserResponse
+    FCMTokenRequest, AccessTokenRequest, SessionUserResponse, ChangeEmailRequest,
+    ChangePhoneRequest
 )
-from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
+from app.utils import Hashing, Helpers, Generators, TimezoneHelpers, Validator
 from app.integrations.email.smtp_email import SMTPEmail
+from app.templates.emails import AuthenticationEmail
 from app.services.redis_manager import redis_manager
 
 from app.services.auth.user_verification import UserVerificationService
@@ -211,6 +214,207 @@ class AccountServices(OTPService, UserRepository):
             return self._mask_phone(phone_number)
 
         return None
+
+    def _contact_change_user(self) -> AccountTable:
+        user = getattr(self.request.state, "user", None)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
+        return user
+
+    @staticmethod
+    def _check_current_password(user: AccountTable, password: str) -> None:
+        if not user.password_hash or not Hashing.verify_password(password, user.password_hash):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.INVALID_PASSWORD)
+
+    def _check_email_available(self, email_address: str, account_id: str) -> None:
+        existing = self.db.query(AccountTable).filter(
+            AccountTable.email_address.ilike(email_address),
+            AccountTable.account_id != account_id,
+        ).first()
+        if existing:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email address is already in use")
+
+    async def change_email(self, payload: ChangeEmailRequest) -> GlobalResponse:
+        """Start an email change; the new address must be verified before updating."""
+        try:
+            user = self._contact_change_user()
+            self._check_current_password(user, payload.user_password)
+            new_email = str(payload.new_email_address).strip().lower()
+            if new_email == user.email_address.lower():
+                raise HTTPException(status_code=400, detail="New email matches the current email")
+            self._check_email_available(new_email, user.account_id)
+
+            otp = Generators.generate_otp()
+            await redis_manager.set(
+                key=f"account_contact_change:{user.account_id}:email",
+                value={"otp": otp, "new_email_address": new_email},
+                expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
+            )
+            email_data = AuthenticationEmail.verification_otp(
+                name=user.user_profile.full_name if user.user_profile else "User",
+                otp=otp,
+                expires_in=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
+            )
+            self.background_tasks.add_task(
+                SMTPEmail().send_email,
+                new_email,
+                email_data["title"],
+                email_data["body"],
+            )
+            return GlobalResponse(
+                success=True,
+                message="Verification code sent to the new email address",
+                data={"email_address": self._mask_email(new_email), "expires_in_minutes": ENV.JWT_OTP_TOKEN_EXPIRE_MIN},
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+    async def verify_email_change(self, otp: str) -> GlobalResponse:
+        try:
+            user = self._contact_change_user()
+            key = f"account_contact_change:{user.account_id}:email"
+            challenge = await redis_manager.get(key)
+            if not challenge:
+                raise HTTPException(status_code=400, detail="Email change code expired or was not requested")
+            if challenge.get("otp") != otp:
+                raise HTTPException(status_code=400, detail=String.INVALID_OTP)
+
+            new_email = challenge.get("new_email_address")
+            if not new_email:
+                await redis_manager.delete(key)
+                raise HTTPException(status_code=400, detail="Email change request is invalid")
+            self._check_email_available(new_email, user.account_id)
+
+            previous_email = user.email_address
+            user.email_address = new_email
+            self.db.commit()
+            self.db.refresh(user)
+            await redis_manager.delete(key)
+
+            if previous_email:
+                notice = AuthenticationEmail.email_changed(
+                    name=user.user_profile.full_name if user.user_profile else "User",
+                    new_email=new_email,
+                )
+                self.background_tasks.add_task(
+                    SMTPEmail().send_email, previous_email, notice["title"], notice["body"]
+                )
+            return GlobalResponse(
+                success=True,
+                message="Email address changed successfully",
+                data={"email_address": user.email_address},
+            )
+        except IntegrityError:
+            self.db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email address is already in use")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+    async def change_phone(self, payload: ChangePhoneRequest) -> GlobalResponse:
+        """Start a phone change, authorized by an OTP sent to the current email."""
+        try:
+            user = self._contact_change_user()
+            self._check_current_password(user, payload.user_password)
+            if not user.email_address:
+                raise HTTPException(status_code=400, detail="A registered email is required to authorize this change")
+
+            country_code = payload.country_code.strip()
+            if not country_code.startswith("+"):
+                country_code = f"+{country_code}"
+            country = self.db.query(CountryTable).filter(CountryTable.country_code == country_code).first()
+            if not country:
+                raise HTTPException(status_code=400, detail="Invalid country code")
+
+            phone_number = payload.phone_number.strip()
+            if not Validator.validate_phone(country_code + phone_number, country.country_iso):
+                raise HTTPException(status_code=400, detail=String.INVALID_PHONE_NUMBER)
+            duplicate = self.db.query(AccountTable).filter(
+                AccountTable.phone_number == phone_number,
+                AccountTable.account_id != user.account_id,
+            ).first()
+            if duplicate:
+                raise HTTPException(status_code=409, detail="Phone number is already in use")
+            if phone_number == user.phone_number and country_code == user.country_code:
+                raise HTTPException(status_code=400, detail="New phone number matches the current phone number")
+
+            otp = Generators.generate_otp()
+            await redis_manager.set(
+                key=f"account_contact_change:{user.account_id}:phone",
+                value={"otp": otp, "phone_number": phone_number, "country_code": country_code},
+                expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
+            )
+            email_data = AuthenticationEmail.verification_otp(
+                name=user.user_profile.full_name if user.user_profile else "User",
+                otp=otp,
+                expires_in=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
+            )
+            self.background_tasks.add_task(
+                SMTPEmail().send_email,
+                user.email_address,
+                email_data["title"],
+                email_data["body"],
+            )
+            return GlobalResponse(
+                success=True,
+                message="Verification code sent to your current email address",
+                data={"email_address": self._mask_email(user.email_address), "expires_in_minutes": ENV.JWT_OTP_TOKEN_EXPIRE_MIN},
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+    async def verify_phone_change(self, otp: str) -> GlobalResponse:
+        try:
+            user = self._contact_change_user()
+            key = f"account_contact_change:{user.account_id}:phone"
+            challenge = await redis_manager.get(key)
+            if not challenge:
+                raise HTTPException(status_code=400, detail="Phone change code expired or was not requested")
+            if challenge.get("otp") != otp:
+                raise HTTPException(status_code=400, detail=String.INVALID_OTP)
+
+            phone_number = challenge.get("phone_number")
+            country_code = challenge.get("country_code")
+            if not phone_number or not country_code:
+                await redis_manager.delete(key)
+                raise HTTPException(status_code=400, detail="Phone change request is invalid")
+            duplicate = self.db.query(AccountTable).filter(
+                AccountTable.phone_number == phone_number,
+                AccountTable.account_id != user.account_id,
+            ).first()
+            if duplicate:
+                raise HTTPException(status_code=409, detail="Phone number is already in use")
+
+            user.phone_number = phone_number
+            user.country_code = country_code
+            self.db.commit()
+            self.db.refresh(user)
+            await redis_manager.delete(key)
+            return GlobalResponse(
+                success=True,
+                message="Phone number changed successfully",
+                data={"phone_number": f"{user.country_code}{user.phone_number}"},
+            )
+        except IntegrityError:
+            self.db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Phone number is already in use")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def logout(self) -> GlobalResponse:
         try:
@@ -435,6 +639,9 @@ class AccountServices(OTPService, UserRepository):
             user_password: str = payload.user_password
             reason: str = payload.reason
 
+            if not Hashing.verify_password(user_password, user.password_hash):
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.INVALID_PASSWORD)
+
             # Request info
             ip: str = self.request.client.host
 
@@ -455,8 +662,8 @@ class AccountServices(OTPService, UserRepository):
             scheduled_delete_at = TimezoneHelpers.utcnow() + timedelta(days=7)
 
             delete_record = DeletedUserTable(
-                user_id=user.account_id,
-                full_name=user.full_name,
+                account_id=user.account_id,
+                full_name=user.user_profile.full_name if user.user_profile else "",
                 email_address=user.email_address,
                 country_code=user.country_code,
                 phone_number=user.phone_number,
@@ -468,7 +675,7 @@ class AccountServices(OTPService, UserRepository):
             self.db.add(delete_record)
 
             # lock account to prevent further activity
-            settings = self.db.query(SettingsTable).filter(SettingsTable.user_id == user.user_id).first()
+            settings = self.db.query(SettingsTable).filter(SettingsTable.account_id == user.account_id).first()
             if settings:
                 settings.account_locked = True
 

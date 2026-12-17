@@ -1,15 +1,25 @@
 from logging.config import fileConfig
-
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
-
 from alembic import context
 
 from app.core.database import Base
+from app.constants import ENV
+
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+
+if not ENV.DATABASE_URL:
+    raise ValueError("DATABASE_URL is not configured")
+
+config.set_main_option(
+    "sqlalchemy.url",
+    ENV.DATABASE_URL.replace("%", "%%")
+)
+
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

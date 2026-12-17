@@ -27,6 +27,7 @@ class OperatorResponse(BaseModel):
 
 
 class NewOperatorRequest(BaseModel):
+    operator_id: Optional[str] = None
     user_id: str
     access_token: str
     android_id: str

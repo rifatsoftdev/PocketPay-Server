@@ -81,15 +81,20 @@ class HistoryServices:
                     "transaction_id": tx.transaction_id,
                     "transaction_type": tx.transaction_type.value,
                     "method": tx.method.value,
-                    "sender_user_id": tx.sender_user_id,
-                    "receiver_user_id": tx.receiver_user_id,
-                    "sender_account": tx.sender_account,
-                    "receiver_account": tx.receiver_account,
+                    "sender_user_id": tx.sender_account_id,
+                    "receiver_user_id": tx.receiver_account_id,
+                    "sender_account": (
+                        tx.sender_wallet.user_account.account_number
+                        if tx.sender_wallet and tx.sender_wallet.user_account else None
+                    ),
+                    "receiver_account": (
+                        tx.receiver_wallet.user_account.account_number
+                        if tx.receiver_wallet and tx.receiver_wallet.user_account else None
+                    ),
                     "currency": tx.currency,
                     "amount": float(tx.amount),
-                    "service_charge": float(tx.service_charge),
+                    "service_charge": float(tx.service_charge or 0),
                     "reference": tx.reference,
-                    "direction": tx.direction.value,
                     "status": tx.status.value,
                     "created_at": tx.created_at.isoformat()
                 })
@@ -178,10 +183,17 @@ class HistoryServices:
                     "method": tx.method.value,
                     "sender_user_id": tx.sender_account_id,
                     "receiver_user_id": tx.receiver_account_id,
-                    "receiver_account": tx.amount,
+                    "sender_account": (
+                        tx.sender_wallet.user_account.account_number
+                        if tx.sender_wallet and tx.sender_wallet.user_account else None
+                    ),
+                    "receiver_account": (
+                        tx.receiver_wallet.user_account.account_number
+                        if tx.receiver_wallet and tx.receiver_wallet.user_account else None
+                    ),
                     "currency": tx.currency,
                     "amount": float(tx.amount) if tx.amount is not None else None,
-                    "service_charge": float(tx.service_charge) if tx.service_charge is not None else None,
+                    "service_charge": float(tx.service_charge or 0),
                     "reference": tx.reference,
                     # "direction": tx.direction.value,
                     "status": tx.status.value,

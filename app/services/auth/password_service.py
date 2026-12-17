@@ -1,3 +1,6 @@
+import uuid
+import traceback
+
 from fastapi import HTTPException, Request, BackgroundTasks
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -6,19 +9,21 @@ from datetime import datetime, timedelta, timezone
 from app.constants import String, AnsiColor, ENV
 from app.enums import NotificationType
 from app.schema import ForgetPasswordRequest, GlobalResponse, ResetPasswordRequest, ChangePasswordRequest
-from app.models import ResetPasswordTable
+from app.models import AccountTable, ResetPasswordTable
 
-from app.services.auth.token_service import TokenGenerators
+from app.services.auth.token_service import TokenService
 from app.utils import Hashing
+from app.integrations.email.smtp_email import SMTPEmail
+from app.templates.emails import AuthenticationEmail
 
-from app.services.auth.user_verification import UserVerificationService
+from app.services.auth.user_repository import UserRepository
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
 
 templates = Jinja2Templates(directory="templates")
 
 
-class PasswordService():
+class PasswordService(UserRepository):
     def __init__(
         self,
         db: Session,
@@ -28,15 +33,19 @@ class PasswordService():
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
+        super().__init__(db)
 
-    def reset_password(self, payload: ForgetPasswordRequest):
+    def forget_password(self, payload: ForgetPasswordRequest):
         try:
-            # print(f"Forget password attempt: {request}")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            email_address: str = payload.email_address
 
-            # request data
-            email_address: str= payload.email_address
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
+            if not email_address:
+                raise HTTPException(status_code=400, detail="Email address is required")
             
             # Request info
             ip: str = self.request.client.host
@@ -48,37 +57,41 @@ class PasswordService():
 
 
             # find user
-            user = self.db.query(UserTable).filter(UserTable.email_address == email_address).first()
+            user: AccountTable = self.check_user_already_exists(
+                phone_number=payload.phone_number,
+                country_code=payload.country_code,
+                email_address=payload.email_address
+            )
+
             if not user:
                 raise HTTPException(status_code=404, detail=String.USER_NOT_FOUND)
 
             # generate token
-            otp_token = self._create_token(
-                token_type="otp",
-                expire_min=ENV.PASS_RST_TOKEN_EXPIRE,
-                data={
-                    "user_id": user.user_id,
-                    "email_address": user.email_address,
-                    "device_id": android_id,
-                    "device_uuid": android_uuid
-                }
+            tokenService = TokenService()
+
+            otp_token: str = tokenService.create_password_reset_token(
+                token_id=str(uuid.uuid4()),
+                account_id=user.account_id
             )
 
             # check old password reset
             rst_password = self.db.query(ResetPasswordTable).filter(
-                ResetPasswordTable.user_email == user.email_address,
+                ResetPasswordTable.account_id == user.account_id,
                 ResetPasswordTable.expires_at > datetime.now(timezone.utc),
                 ResetPasswordTable.is_used == False
             ).first()
+
             if rst_password:
                 raise HTTPException(status_code=409, detail=String.PASSWORD_RESET_ALREADY_SENT)
             
             else:
                 rst_password = ResetPasswordTable(
-                    user_email=email_address,
+                    account_id=user.account_id,
                     password_token=otp_token,
-                    device_id=android_id,
-                    device_uuid=android_uuid,
+                    device_uuid=device_uuid,
+                    device_name=device_name,
+                    device_type=device_type,
+                    platform=platform,
                     is_used=False,
                     expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)
                 )
@@ -87,10 +100,17 @@ class PasswordService():
             
             # send email
             self.background_tasks.add_task(
-                send_reset_password_email,
-                user.full_name,
+                SMTPEmail().send_email,
                 email_address,
-                otp_token
+                    AuthenticationEmail.password_reset(
+                    user.user_profile.full_name if user.user_profile else "PocketPay user",
+                    f"{str(self.request.base_url).rstrip('/')}/auth/forget-password/{otp_token}"
+                )["title"],
+
+                AuthenticationEmail.password_reset(
+                    user.user_profile.full_name if user.user_profile else "PocketPay user",
+                    f"{str(self.request.base_url).rstrip('/')}/auth/forget-password/{otp_token}"
+                )["body"]
             )
             
             # user Notification
@@ -134,34 +154,52 @@ class PasswordService():
 
     def reset_password_page(self, password_token: str):
         try:
-            payload = self._decode_token(password_token)
+            tokenService = TokenService()
+            payload: dict = tokenService.decode_token(password_token)
 
-            if not payload:
-                return templates.TemplateResponse("expired.html", {"request": self.request})
+            if not payload or payload.get("type") != "password_reset":
+                return templates.TemplateResponse(
+                    request=self.request,
+                    name="expired.html",
+                    context={},
+                )
 
-            user = self.db.query(UserTable).filter(UserTable.user_id == payload["user_id"]).first()
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == (payload.get("sub") or payload.get("user_id"))
+            ).first()
+            
             if not user:
-                return templates.TemplateResponse("expired.html", {"request": self.request})
+                return templates.TemplateResponse(
+                    request=self.request,
+                    name="expired.html",
+                    context={},
+                )
 
             rst_password = self.db.query(ResetPasswordTable).filter(
-                ResetPasswordTable.user_email == user.email_address,
+                ResetPasswordTable.account_id == user.account_id,
+                ResetPasswordTable.password_token == password_token,
                 ResetPasswordTable.is_used == False,
                 ResetPasswordTable.expires_at > datetime.now(timezone.utc)
             ).first()
 
             if not rst_password:
-                return templates.TemplateResponse("expired.html", {"request": self.request})
+                return templates.TemplateResponse(
+                    request=self.request,
+                    name="expired.html",
+                    context={},
+                )
 
-            return templates.TemplateResponse("reset_password.html", {
-                "request": self.request,
-                "password_token": password_token
-            })
+            return templates.TemplateResponse(
+                request=self.request,
+                name="reset_password.html",
+                context={"password_token": password_token},
+            )
 
         except HTTPException:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            traceback.print_exc()
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def set_password(self, payload: ResetPasswordRequest):
@@ -179,13 +217,14 @@ class PasswordService():
             cookies: dict = self.request.cookies
 
             # check token
-            payload = self._decode_token(reset_token)
+            tokenService = TokenService()
+            payload: dict = tokenService.decode_token(reset_token)
 
-            if not payload:
+            if not payload or payload.get("type") != "password_reset":
                 raise HTTPException(status_code=400, detail=String.INVALID_OR_EXPIRED_TOKEN)
 
-            user = self.db.query(UserTable).filter(
-                UserTable.user_id == payload["user_id"]
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == (payload.get("sub") or payload.get("user_id"))
             ).first()
 
             if not user:
@@ -193,7 +232,8 @@ class PasswordService():
 
             # check old password reset
             rst_password = self.db.query(ResetPasswordTable).filter(
-                ResetPasswordTable.user_email == user.email_address,
+                ResetPasswordTable.account_id == user.account_id,
+                ResetPasswordTable.password_token == reset_token,
                 ResetPasswordTable.is_used == False
             ).first()
 
@@ -247,24 +287,21 @@ class PasswordService():
 
     def change_password(self, payload: ChangePasswordRequest):
         try:
-            user_id: str = payload.user_id
-            access_token: str = payload.access_token
-            android_id: str = payload.device_id
-            android_uuid: str = payload.device_uuid
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
             user_password: str = payload.user_password
             new_password: str = payload.new_password
 
             if user_password == new_password:
                 raise HTTPException(status_code=400, detail="New password must be different")
 
-            user_verification_service = UserVerificationService(self.db)
 
-            user = user_verification_service.verify_user(
-                user_id=user_id,
-                access_token=access_token,
-                android_id=android_id,
-                android_uuid=android_uuid
-            )
+            if not Hashing.verify_password(user_password, user.password_hash):
+                raise HTTPException(status_code=401, detail=String.INVALID_PASSWORD)
 
             user.password_hash = Hashing.create_hash(new_password)
 
@@ -307,3 +344,5 @@ class PasswordService():
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
     
+
+

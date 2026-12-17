@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 
-from app.services import HistoryServices
+from app.services import HistoryServices, SessionServices
 
 
 
@@ -59,13 +59,13 @@ async def all_notifications(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    historyServices = HistoryServices(
+    sessionServices = SessionServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
     )
     
-    return historyServices.all_session()
+    return sessionServices.all_session()
 
 
 

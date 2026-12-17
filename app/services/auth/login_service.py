@@ -10,7 +10,7 @@ from app.constants import AnsiColor, String, ENV
 from app.enums import OTPMethod, OTPPurpose, NotificationType
 from app.models import SessionTable, SettingsTable, AccountTable, UserProfileTable
 from app.schema import (
-    GlobalResponse, LoginRequest, LoginVerificationRequest
+    GlobalResponse, LoginRequest, LoginVerificationRequest, LoginOTPResendRequest
 )
 from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
 from app.integrations.email.smtp_email import SMTPEmail
@@ -330,5 +330,62 @@ class LoginServices(OTPService, UserRepository):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
             )
+
+    async def resend_login_otp(self, payload: LoginOTPResendRequest) -> GlobalResponse:
+        try:
+            token_service = TokenService()
+            token_data = token_service.decode_token(payload.otp_token)
+
+            if not token_data or token_data.get("type") != "otp_verification":
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired OTP token")
+            if token_data.get("purpose") != OTPPurpose.LOGIN.value:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid OTP purpose")
+            if token_data.get("channel") != OTPMethod.EMAIL.value:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login OTP must be sent by email")
+
+            user: AccountTable = self.db.query(AccountTable).filter(
+                AccountTable.account_id == token_data.get("sub")
+            ).first()
+
+            if not user:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=String.USER_NOT_FOUND)
+            if not user.settings:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=String.SETTINGS_NOT_FOUND)
+            if user.settings.account_locked:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.ACCOUNT_LOCKED)
+            if not user.email_address:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email address is required for login verification")
+
+            otp = Generators.generate_otp()
+            await redis_manager.set(
+                key=f"login_otp:{user.email_address}",
+                value=otp,
+                expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
+            )
+            profile: UserProfileTable = user.user_profile
+            email_data = AuthenticationEmail.verification_otp(
+                name=profile.full_name if profile else "User",
+                otp=otp,
+                expires_in=5,
+            )
+            self.background_tasks.add_task(
+                SMTPEmail().send_email,
+                user.email_address,
+                email_data["title"],
+                email_data["body"],
+            )
+
+            return GlobalResponse(
+                success=True,
+                message="A new login verification code has been sent to your email.",
+                data={"email_address": user.email_address, "purpose": OTPPurpose.LOGIN.value, "method": OTPMethod.EMAIL.value},
+            )
+        
+        except HTTPException:
+            raise
+
+        except Exception:
+            self.db.rollback()
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
 
 

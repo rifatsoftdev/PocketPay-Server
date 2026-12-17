@@ -21,8 +21,11 @@ class ResetPasswordTable(Base):
     )
 
     password_token = Column(String, nullable=False, unique=True)
-    device_id = Column(String, nullable=True)
+    
     device_uuid = Column(String, nullable=True)
+    device_name = Column(String, nullable=True)
+    device_type = Column(String, nullable=True)
+    platform = Column(String, nullable=True)
 
     is_used = Column(Boolean, nullable=False, default=False)
 

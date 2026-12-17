@@ -1,6 +1,6 @@
 
 from app.services.auth.password_service import PasswordService
-from app.services.auth.account_service import AccountServices
+from app.services.auth.account_service import AccountServices, SessionServices
 from app.services.auth.login_service import LoginServices
 from app.services.auth.registration_service import RegistrationService
 from app.services.oauth.google_oauth import GoogleOauth

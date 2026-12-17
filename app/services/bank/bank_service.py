@@ -51,17 +51,16 @@ class BankServises:
 
     def pocket_to_bank(self, payload: PocketToBankRequest) -> GlobalResponse:
         try:
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+
+            
             amount: Decimal = payload.amount
             reference: str = payload.reference if payload.reference else "N/A"
-
-            user = verify_user(
-                db=self.db,
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                android_id=payload.android_id,
-                android_uuid=payload.android_uuid,
-                password=payload.password
-            )
 
             bank = self.db.query(BankTable).filter(
                 BankTable.bank_id == payload.bank_id,
@@ -156,14 +155,13 @@ class BankServises:
             amount: Decimal = payload.amount
             reference: str = payload.reference if payload.reference else "N/A"
 
-            user = verify_user(
-                db=self.db,
-                user_id=payload.user_id,
-                access_token=payload.access_token,
-                android_id=payload.android_id,
-                android_uuid=payload.android_uuid,
-                password=payload.password
-            )
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+
 
             bank = self.db.query(BankTable).filter(
                 BankTable.bank_id == payload.bank_id,
@@ -246,3 +244,5 @@ class BankServises:
             self.db.rollback()
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
+

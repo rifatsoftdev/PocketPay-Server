@@ -26,7 +26,7 @@ async def websocket_connection(
 
     try:
         await connection.send({
-            "event": WebSocketEvent.CONNECTED,
+            "event": WebSocketEvent.CONNECTED.value,
             "data": {
                 "message": "WebSocket connected successfully",
             },
@@ -38,9 +38,9 @@ async def websocket_connection(
 
             event = message.get("event")
 
-            if event == WebSocketEvent.PING:
+            if event == WebSocketEvent.PING.value:
                 await connection.send({
-                    "event": WebSocketEvent.PONG,
+                    "event": WebSocketEvent.PONG.value,
                     "data": {},
                 })
 

@@ -75,6 +75,21 @@ async def add_new_operator(
     return rechargeServices.add_new_operator(payload=payload)
 
 
+@recharge_router.put("/operator-update")
+async def update_operator(
+    payload: NewOperatorRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    rechargeServices = RechargeServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+    )
+    return rechargeServices.update_operator(payload=payload)
+
+
 
 
 # ==============================================================================

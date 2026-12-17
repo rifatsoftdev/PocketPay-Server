@@ -6,7 +6,7 @@ from app.constants import AnsiColor, ENV, String
 from app.enums import NotificationType
 from app.utils import Generators, Hashing, Validator, Helpers
 from app.models import AccountTable, SettingsTable, SessionTable, WalletTable, NotificationTable, CountryTable
-from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVerificationRequest
+from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVerificationRequest, RegistrationOTPResendRequest
 
 from app.services.wallet.wallet_service import WalletService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
@@ -153,6 +153,61 @@ class RegistrationService(WalletService, UserRepository):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
+    async def resend_otp(self, payload: RegistrationOTPResendRequest) -> GlobalResponse:
+        try:
+            method = payload.method.lower()
+            if method not in {"email", "sms"}:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Method must be email or sms")
+
+            registration_key = f"registration:{payload.registration_id}"
+            registration_data = await redis_manager.get(registration_key)
+            if not registration_data:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Registration data not found or expired. Please register again.",
+                )
+
+            if method == "sms":
+                # The project has no SMS delivery provider configured yet.
+                raise HTTPException(
+                    status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                    detail="SMS delivery is not configured. Please try email verification.",
+                )
+
+            if registration_data.get("email_verified") == "true":
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is already verified")
+
+            otp = Generators.generate_otp()
+            await redis_manager.set(
+                key=f"registration:{payload.registration_id}:email",
+                value=otp,
+                expire=300,
+            )
+            email_data = AuthenticationEmail.verification_otp(
+                name=registration_data.get("full_name", "User"),
+                otp=otp,
+                expires_in=5,
+            )
+            self.background_tasks.add_task(
+                SMTPEmail().send_email,
+                registration_data["email_address"],
+                email_data["title"],
+                email_data["body"],
+            )
+            return GlobalResponse(
+                success=True,
+                message="A new verification code has been sent to your email.",
+                data={"method": method, "email": registration_data["email_address"]},
+            )
+        
+        except HTTPException:
+            raise
+        
+        except Exception as e:
+            self.db.rollback()
+            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+
     async def register_verification(
         self,
         payload: PhoneEmailVerificationRequest
@@ -251,4 +306,4 @@ class RegistrationService(WalletService, UserRepository):
             print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
-        
+     

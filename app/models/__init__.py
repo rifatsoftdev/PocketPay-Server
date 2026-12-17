@@ -7,6 +7,7 @@ from app.models.country_table import CountryTable
 from app.models.delete_user_table import DeletedUserTable
 from app.models.dev_table import DevTable
 from app.models.donation_table import DonationTable
+from app.models.education_institute_table import EducationInstituteTable
 from app.models.mobile_operator_table import MobileOperatorTable
 from app.models.notification_table import NotificationTable
 from app.models.offer_table import OfferTable
