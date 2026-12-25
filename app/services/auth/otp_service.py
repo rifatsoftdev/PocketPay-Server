@@ -2,13 +2,14 @@ from fastapi import HTTPException, Request, BackgroundTasks
 from sqlalchemy.orm import Session
 from datetime import timedelta
 
+from app.core.logger import app_logger
 from app.constants import ENV, AnsiColor, String
 from app.enums import OTPMethod, OTPPurpose, TwoFactorType
 from app.models import SessionTable, BackupTwoFactorTable, AccountTable
 from app.schema import OTPRequest, GlobalResponse, VerifyOTPRequest
 from app.utils import Generators, Hashing, Helpers, TwoFactorAuth
-from app.services.auth.token_service import TokenService
-from app.services.redis_manager import redis_manager
+from app.core.redis.redis_manager import redis_manager
+from app.services.auth.auth_settings import require_login_enabled
 import uuid
 
 
@@ -93,6 +94,8 @@ class OTPService():
         try:
             method = self._enum_value(payload.method)
             purpose = self._enum_value(payload.purpose)
+            if purpose == OTPPurpose.LOGIN.value:
+                require_login_enabled(self.db)
             otp_token = payload.otp_token
 
             token_payload = self._decode_otp_request_token(otp_token)
@@ -130,9 +133,6 @@ class OTPService():
             )
             self.db.add(otp_record)
 
-            if ENV.DEBUG:
-                print(f"{AnsiColor.BLUE}INFO{AnsiColor.RESET}:     OTP sent to {delever_to} code {make_otp}")
-
             # send OTP on user
             status = False
             if method == OTPMethod.EMAIL.value:
@@ -154,6 +154,7 @@ class OTPService():
 
             self.db.commit()
             self.db.refresh(otp_record)
+            app_logger.info("OTP issued: account_id=%s method=%s purpose=%s", otp_record.user_id, method, purpose)
 
             return GlobalResponse(
                 success=True,
@@ -170,7 +171,7 @@ class OTPService():
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("OTP send operation failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     async def verify_otp(
@@ -180,6 +181,8 @@ class OTPService():
         try:
             method: str = self._enum_value(payload.method)
             purpose: str = self._enum_value(payload.purpose)
+            if purpose == OTPPurpose.LOGIN.value:
+                require_login_enabled(self.db)
             otp: str = payload.otp
             otp_token: str = payload.otp_token
             device_id: str = payload.device_id
@@ -202,7 +205,7 @@ class OTPService():
                 if not Hashing.verify_otp(otp, otp_hash):
                     raise HTTPException(status_code=401, detail=String.INVALID_OTP)
 
-                session_id = str(uuid.uuid4())
+                session_id = Generators.generate_session_id()
                 token_data = {
                     "user_id": user.account_id,
                     "account_id": user.account_id,
@@ -238,6 +241,7 @@ class OTPService():
                 self.db.add(session)
                 self.db.commit()
                 await redis_manager.delete(otp_key)
+                app_logger.info("Login OTP verified: account_id=%s", user.account_id)
 
                 return GlobalResponse(
                     success=True,
@@ -340,6 +344,7 @@ class OTPService():
                 self.db.commit()
                 self.db.refresh(session)
 
+            app_logger.info("OTP verified and session activated: account_id=%s method=%s", user.user_id, method)
             return GlobalResponse(
                 success=True,
                 message="OTP verified successfully",
@@ -359,7 +364,7 @@ class OTPService():
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("OTP verification failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     

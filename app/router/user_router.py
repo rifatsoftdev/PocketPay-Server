@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import date
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 
 from app.constants import AnsiColor, String
 from app.schema import GlobalResponse

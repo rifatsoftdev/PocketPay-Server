@@ -2,7 +2,7 @@
 from sqlalchemy import Column, String, DateTime, Boolean, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
-from app.core.database import Base
+from app.core.db.database import Base
 from app.utils.helpers import utcnow
 from app.enums import DeviceTheme
 

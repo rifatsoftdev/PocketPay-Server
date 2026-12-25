@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.requests import Request
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 
 from app.schema import (
     GlobalResponse, FCMTokenRequest, ForgetPasswordRequest, GoogleLoginRequest,

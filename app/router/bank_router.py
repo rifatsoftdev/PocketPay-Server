@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.constants import String, AnsiColor, ENV
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 
 from app.schema.bank_schema import BankListOutResponse, PocketToBankRequest, BankToPocketRequest
 from app.services.notification.noticication_services import NotificationServices, NotificationData

@@ -1,10 +1,12 @@
 import uuid
 import traceback
 
-from fastapi import HTTPException, Request, BackgroundTasks
+from fastapi import HTTPException, Request, BackgroundTasks, status
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
+
+from app.core.logger import app_logger
 
 from app.constants import String, AnsiColor, ENV
 from app.enums import NotificationType
@@ -13,10 +15,11 @@ from app.models import AccountTable, ResetPasswordTable
 
 from app.services.auth.token_service import TokenService
 from app.utils import Hashing
-from app.integrations.email.smtp_email import SMTPEmail
+from app.integrations.email import email_manager
 from app.templates.emails import AuthenticationEmail
 
 from app.services.auth.user_repository import UserRepository
+from app.services.auth.auth_settings import require_password_reset_enabled
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
 
@@ -37,6 +40,7 @@ class PasswordService(UserRepository):
 
     def forget_password(self, payload: ForgetPasswordRequest):
         try:
+            require_password_reset_enabled(self.db)
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
@@ -100,7 +104,7 @@ class PasswordService(UserRepository):
             
             # send email
             self.background_tasks.add_task(
-                SMTPEmail().send_email,
+                email_manager.send_email,
                 email_address,
                     AuthenticationEmail.password_reset(
                     user.user_profile.full_name if user.user_profile else "PocketPay user",
@@ -137,6 +141,7 @@ class PasswordService(UserRepository):
             # db commit and refresh
             self.db.commit()
             self.db.refresh(rst_password)
+            app_logger.info("Password reset requested: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -149,11 +154,15 @@ class PasswordService(UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Password reset request failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def reset_password_page(self, password_token: str):
         try:
+            require_password_reset_enabled(self.db)
             tokenService = TokenService()
             payload: dict = tokenService.decode_token(password_token)
 
@@ -199,12 +208,15 @@ class PasswordService(UserRepository):
             raise
 
         except Exception as e:
-            traceback.print_exc()
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Password reset page handling failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def set_password(self, payload: ResetPasswordRequest):
         try:
-            # print(f"Reset password attempt: {request}")
+            require_password_reset_enabled(self.db)
             reset_token = payload.password_token
             new_password = payload.new_password
 
@@ -270,6 +282,7 @@ class PasswordService(UserRepository):
             self.db.commit()
             self.db.refresh(user)
             self.db.refresh(rst_password)
+            app_logger.info("Password reset completed: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -282,8 +295,11 @@ class PasswordService(UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Password reset failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def change_password(self, payload: ChangePasswordRequest):
         try:
@@ -329,6 +345,7 @@ class PasswordService(UserRepository):
 
             self.db.commit()
             self.db.refresh(user)
+            app_logger.info("Password changed: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -341,8 +358,11 @@ class PasswordService(UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Password change failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
     
 
 

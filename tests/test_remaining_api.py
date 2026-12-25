@@ -46,7 +46,6 @@ PROTECTED_API_ROUTES = [
     ("post", "/auth/send-fcm-token"),
     ("post", "/auth/reset-password"),
     ("get", "/auth/reset-password/test-token"),
-    ("post", "/auth/set-password"),
     ("post", "/auth/delete-account"),
     ("post", "/auth/change-password"),
     ("post", "/auth/link-google"),
@@ -168,6 +167,15 @@ def test_public_offer_detail_reports_missing_offer(client):
     response = client.get("/offer/offers/999999")
 
     assert response.status_code == 404
+
+
+def test_public_set_password_requires_a_valid_reset_token(client):
+    response = client.post(
+        "/auth/set-password",
+        json={"password_token": "invalid-token", "new_password": "StrongPassword123"},
+    )
+
+    assert response.status_code == 400
 
 
 @pytest.mark.parametrize(

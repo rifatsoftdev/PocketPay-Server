@@ -12,7 +12,7 @@ os.close(_test_db_fd)
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
 
 from app.constants import ENV
-from app.core.database import SessionLocal, engine
+from app.core.db.database import SessionLocal, engine
 from app.main import app
 
 

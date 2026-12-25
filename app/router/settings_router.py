@@ -5,12 +5,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 # from app.dependencies.admin_auth import AdminAuth
 from app.models.admin_table import AdminPermissions
 from app.services.admin.admin_verification import AdminVerificationService
 
-from app.services.settings.settings_services import SettingsServices
+from app.services.config.settings_services import SettingsServices
 from app.schema import GlobalResponse
 
 

@@ -1,6 +1,6 @@
 from sqlalchemy import Column, String, DateTime, Enum, Numeric, Boolean
 
-from app.core.database import Base
+from app.core.db.database import Base
 from app.enums import TransactionType, TransactionMethod, FeeType, FeePayer, FeeCalculationType
 from app.utils.helpers import utcnow
 

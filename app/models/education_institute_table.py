@@ -1,6 +1,6 @@
 from sqlalchemy import Column, DateTime, Enum, Integer, JSON, Numeric, String
 
-from app.core.database import Base
+from app.core.db.database import Base
 from app.enums import ActivityStatus
 from app.utils.helpers import utcnow
 

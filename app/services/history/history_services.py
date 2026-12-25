@@ -3,7 +3,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from decimal import Decimal
 
-from app.constants import String, AnsiColor
+from app.constants import String
+from app.core.logger import app_logger
 from app.enums import TransactionType, TransactionMethod, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import SessionUserResponse, GlobalResponse
 from app.models import DevTable, NotificationTable, AccountTable, TransactionTable
@@ -98,7 +99,7 @@ class HistoryServices:
                     "status": tx.status.value,
                     "created_at": tx.created_at.isoformat()
                 })
-            # print(transactions)
+            app_logger.debug("User transaction history retrieved: account_id=%s count=%s", user.account_id, len(transactions))
 
             return GlobalResponse(
                 success=True,
@@ -113,7 +114,7 @@ class HistoryServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}ERROR{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Transaction history retrieval failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def all_notifications(self) -> GlobalResponse:
@@ -139,6 +140,7 @@ class HistoryServices:
                     "created_at": noti.created_at.isoformat() if noti.created_at else None,
                     "is_read": noti.is_read
                 })
+            app_logger.debug("User notification history retrieved: account_id=%s count=%s", user.account_id, len(notifications_list))
 
             return GlobalResponse(
                 success=True,
@@ -152,7 +154,7 @@ class HistoryServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Notification history retrieval failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def transaction_details(self, transaction_id: str) -> GlobalResponse:
@@ -173,6 +175,7 @@ class HistoryServices:
                     status_code=404,
                     detail="Transaction not found"
                 )
+            app_logger.debug("User transaction detail retrieved: account_id=%s transaction_id=%s", user.account_id, transaction_id)
 
             return GlobalResponse(
                 success=True,
@@ -205,7 +208,7 @@ class HistoryServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Transaction detail retrieval failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 
 from app.services import HistoryServices, SessionServices
 

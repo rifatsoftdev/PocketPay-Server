@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.db.database import get_db
+from app.core.rate_limit.policy import DEFAULT_LIMIT
+from app.dependencies.rate_limit import rate_limit
+
 from app.services import HistoryServices
 from app.schema import SendMoneyRequest
 
@@ -17,7 +20,7 @@ wallet_router = APIRouter()
 
 # ==============================================================================
 
-@wallet_router.get("/balance")
+@wallet_router.get("/balance", dependencies=[Depends(rate_limit(DEFAULT_LIMIT))])
 async def get_balance(
     background_tasks: BackgroundTasks,
     request: Request,

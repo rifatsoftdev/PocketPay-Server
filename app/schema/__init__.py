@@ -21,6 +21,11 @@ from app.schema.donations_schema import (
     DonationResponse, DonationsRequest, DonationOrgRequest, DonationOrgRemoveRequest
 )
 from app.schema.global_schema import GlobalResponse
+from app.schema.profile_schemas import (
+    AgentProfileCreateRequest, AgentProfileUpdateRequest,
+    MerchantProfileCreateRequest, MerchantProfileUpdateRequest,
+    BillProviderProfileCreateRequest, BillProviderProfileUpdateRequest,
+)
 from app.schema.history_schema import *
 from app.schema.otp_schema import OTPRequest, VerifyOTPRequest
 from app.schema.notify_schema import AdminNotifyRequest

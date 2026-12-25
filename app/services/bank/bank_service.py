@@ -3,8 +3,10 @@ from sqlalchemy.orm import Session
 from typing import List
 from decimal import Decimal
 
-from app.constants import AnsiColor, String, ENV
-from app.models import BankTable, WalletTable, TransactionTable
+from app.core.logger import app_logger
+
+from app.constants import String, ENV
+from app.models import BankTable, WalletTable, TransactionTable, AccountTable
 from app.enums import ActivityStatus, NotificationType, TransactionDirection, TransactionStatus, TransactionType, TransactionMethod
 from app.schema import GlobalResponse, BankListOutResponse, PocketToBankRequest, BankToPocketRequest
 from app.utils import Helpers, Generators
@@ -21,7 +23,7 @@ class BankServises:
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-    
+
     def get_banks(self) -> GlobalResponse:
         try:
             bill_categories: List[BankTable] = self.db.query(BankTable).filter(
@@ -33,6 +35,7 @@ class BankServises:
 
             # Serialize using Pydantic v2
             bank_out = [BankListOutResponse.from_orm(p) for p in bill_categories]
+            app_logger.debug("Active bank list retrieved: count=%s", len(bank_out))
 
             return GlobalResponse(
                 success=True,
@@ -46,8 +49,11 @@ class BankServises:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Bank list retrieval failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def pocket_to_bank(self, payload: PocketToBankRequest) -> GlobalResponse:
         try:
@@ -58,7 +64,7 @@ class BankServises:
             platform: str = self.request.headers.get("X-Platform")
             user: AccountTable = self.request.state.user
 
-            
+
             amount: Decimal = payload.amount
             reference: str = payload.reference if payload.reference else "N/A"
 
@@ -131,6 +137,7 @@ class BankServises:
             self.db.commit()
             self.db.refresh(wallet)
             self.db.refresh(transaction)
+            app_logger.info("Pocket-to-bank transfer completed: transaction_id=%s account_id=%s", transaction_id, user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -147,8 +154,11 @@ class BankServises:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Pocket-to-bank transfer failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def bank_to_pocket(self, payload: BankToPocketRequest):
         try:
@@ -226,6 +236,7 @@ class BankServises:
             self.db.commit()
             self.db.refresh(wallet)
             self.db.refresh(transaction)
+            app_logger.info("Bank-to-pocket transfer completed: transaction_id=%s account_id=%s", transaction_id, user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -242,7 +253,10 @@ class BankServises:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Bank-to-pocket transfer failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
 

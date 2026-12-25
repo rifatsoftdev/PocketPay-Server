@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, Request
 from sqlalchemy.orm import Session
 
 from admin.enums import AdminRole
-from app.core.database import get_db
+from app.core.db.database import get_db
 from app.enums import FeeCalculationType, FeePayer
 from app.models import AdminTable
 from app.schema import GlobalResponse

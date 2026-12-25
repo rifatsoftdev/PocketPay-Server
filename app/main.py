@@ -9,19 +9,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from slowapi.middleware import SlowAPIMiddleware
-from slowapi.util import get_remote_address
-
 from pathlib import Path
 from contextlib import asynccontextmanager
 
-from app.core.database import SessionLocal
-from app.core.logger import logger
-from app.core.redis import redis_client
+from app.core.db.database import SessionLocal
+from app.core.logger import app_logger
+from app.core.redis.config import redis_client
 from app.constants import ENV
-from app.schema.global_schema import GlobalResponse
+from app.schema import GlobalResponse
 from app.middleware import UserAuthMiddleware, AdminAuthMiddleware
 
 from admin.router.auth_router import admin_auth_router
@@ -36,6 +31,7 @@ from app.router.donation_router import donation_router
 from app.router.history_router import history_router
 from app.router.education_router import education_router
 from app.router.admin_education_router import admin_education_router
+from app.router.admin_country_router import admin_country_router
 from app.router.websocket_router import websocket_router
 from app.router.offer_router import offer_router
 from app.router.qr_router import qr_router
@@ -50,13 +46,15 @@ from app.router.wallet_router import wallet_router
 from app.services.setup.setup_services import SetupServices
 
 
-logger.info("Main module processing started")
+app_logger.info("Main module processing started")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
+    app.state.redis = redis_client
     await redis_client.ping()
+    app_logger.info("Redis confeger successfull.")
     db = SessionLocal()
 
     try:
@@ -77,11 +75,9 @@ async def lifespan(app: FastAPI):
                 full_name=ENV.DEFAULT_ADMIN_NAME
             )
         else:
-            print(
-                "Default admin skipped: "
-                "DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, "
-                "or DEFAULT_ADMIN_NAME is missing."
-            )
+            app_logger.info("Default admin skipped: "
+                            "DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, "
+                            "or DEFAULT_ADMIN_NAME is missing.")
 
         setup_services.add_default_countries()
 
@@ -102,7 +98,7 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     os.system('find . -type d -name "__pycache__" -exec rm -rf {} +')
-    print("Shutting down application... Cleaning up resources if needed.")
+    app_logger.info("Shutting down application... Cleaning up resources if needed.")
 
 
 # create FastAPI
@@ -195,15 +191,6 @@ templates = Jinja2Templates(directory="templates")
 TMP_DIR = Path("uploads/tmp")
 
 
-# rate limet 50 request per minutes
-limiter = Limiter(
-    key_func=get_remote_address,
-    default_limits=["50/minute"],
-    storage_uri=ENV.REDIS_URL,
-    headers_enabled=True,
-)
-
-
 # Custom exception handlers
 @app.exception_handler(404)
 async def custom_404_handler(request: Request, exc: HTTPException):
@@ -258,6 +245,7 @@ app.include_router(admin_auth_router, prefix="/admin", tags=["Admin Management"]
 app.include_router(settings_router, prefix="/admin/settings", tags=["Admin Settings"]) # check
 app.include_router(transaction_fee_router, prefix="/admin/transaction-fees", tags=["Admin Transaction Fees"])
 app.include_router(admin_education_router, prefix="/admin/education", tags=["Admin Education Institutes"])
+app.include_router(admin_country_router, prefix="/admin/countries/api", tags=["Admin Countries"])
 
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])            # check
 app.include_router(bank_router, prefix="/bank", tags=["Bank Management"])           # check
@@ -267,7 +255,7 @@ app.include_router(dev_router, prefix="/dev", tags=["Development"])             
 app.include_router(donation_router, prefix="/donation", tags=["Donations"])         # check
 app.include_router(education_router, prefix="/education", tags=["Education Fee Payment"])
 app.include_router(history_router, prefix="/history", tags=["Transaction History"]) # check
-app.include_router(websocket_router, prefix="/ws", tags=["Notifications"])             # check
+app.include_router(websocket_router, prefix="/ws", tags=["Notifications"])          # check
 app.include_router(offer_router, prefix="/offer", tags=["Offers"])                  # check
 app.include_router(qr_router, prefix="/qr", tags=["Mack QR"])                       # check
 app.include_router(recharge_router, prefix="/recharge", tags=["Mobile Recharge"])   # check

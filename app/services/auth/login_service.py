@@ -1,24 +1,26 @@
 from datetime import timedelta
 import uuid
-import traceback
-from typing import List
 
+from typing import List
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.constants import AnsiColor, String, ENV
+from app.core.logger import app_logger
+
+from app.constants import String, ENV
 from app.enums import OTPMethod, OTPPurpose, NotificationType
 from app.models import SessionTable, SettingsTable, AccountTable, UserProfileTable
 from app.schema import (
     GlobalResponse, LoginRequest, LoginVerificationRequest, LoginOTPResendRequest
 )
 from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
-from app.integrations.email.smtp_email import SMTPEmail
+from app.integrations.email import email_manager
 
-from app.services.redis_manager import redis_manager
+from app.core.redis.redis_manager import redis_manager
 from app.services.auth.otp_service import OTPService
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
+from app.services.auth.auth_settings import require_login_enabled
 from app.services.notification.noticication_services import NotificationData, NotificationServices
 
 from app.templates.emails import AuthenticationEmail
@@ -50,6 +52,7 @@ class LoginServices(OTPService, UserRepository):
 
         """
         try:
+            require_login_enabled(self.db)
             email_address = payload.email_address
             phone_number = payload.phone_number
             country_code = payload.country_code
@@ -132,11 +135,12 @@ class LoginServices(OTPService, UserRepository):
                 expires_in=5,
             )
             self.background_tasks.add_task(
-                SMTPEmail().send_email,
+                email_manager.send_email,
                 user.email_address,
                 email_data["title"],
                 email_data["body"]
             )
+            app_logger.info("Login verification requested: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -166,11 +170,7 @@ class LoginServices(OTPService, UserRepository):
         
         except Exception as e:
             self.db.rollback()
-
-            print(f"{AnsiColor.RED}ERROR: {type(e).__name__}: {repr(e)}{AnsiColor.RESET}")
-            traceback.print_exc()
-
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Login request failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -181,6 +181,7 @@ class LoginServices(OTPService, UserRepository):
         payload: LoginVerificationRequest
     ) -> GlobalResponse:
         try:
+            require_login_enabled(self.db)
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
@@ -305,6 +306,7 @@ class LoginServices(OTPService, UserRepository):
             self.db.commit()
 
             await redis_manager.delete(otp_key)
+            app_logger.info("Login OTP verified and session created: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -323,9 +325,9 @@ class LoginServices(OTPService, UserRepository):
         except HTTPException:
             raise
 
-        except Exception as e:
+        except Exception:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Login OTP verification failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -333,6 +335,7 @@ class LoginServices(OTPService, UserRepository):
 
     async def resend_login_otp(self, payload: LoginOTPResendRequest) -> GlobalResponse:
         try:
+            require_login_enabled(self.db)
             token_service = TokenService()
             token_data = token_service.decode_token(payload.otp_token)
 
@@ -369,11 +372,12 @@ class LoginServices(OTPService, UserRepository):
                 expires_in=5,
             )
             self.background_tasks.add_task(
-                SMTPEmail().send_email,
+                email_manager.send_email,
                 user.email_address,
                 email_data["title"],
                 email_data["body"],
             )
+            app_logger.info("Login verification code resent: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -386,6 +390,7 @@ class LoginServices(OTPService, UserRepository):
 
         except Exception:
             self.db.rollback()
+            app_logger.exception("Login verification code resend failed")
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
 
 

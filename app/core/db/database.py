@@ -26,7 +26,6 @@ else:
         pool_recycle=300
     )
 
-# print(f"Connected to database: {DATABASE_URL}")
 
 SessionLocal = sessionmaker(
     autocommit=False,

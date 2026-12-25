@@ -1,11 +1,13 @@
 
 from datetime import timedelta
-import uuid
 
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from typing import List
+
+from app.core.logger import app_logger
+from app.core.redis.redis_manager import redis_manager
 
 from app.constants import AnsiColor, String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
@@ -15,150 +17,16 @@ from app.schema import (
     FCMTokenRequest, AccessTokenRequest, SessionUserResponse, ChangeEmailRequest,
     ChangePhoneRequest
 )
-from app.utils import Hashing, Helpers, Generators, TimezoneHelpers, Validator
-from app.integrations.email.smtp_email import SMTPEmail
+from app.utils import Hashing, Generators, TimezoneHelpers, Validator
+from app.integrations.email import email_manager
 from app.templates.emails import AuthenticationEmail
-from app.services.redis_manager import redis_manager
 
-from app.services.auth.user_verification import UserVerificationService
 from app.services.auth.otp_service import OTPService
-
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
-
+from app.services.auth.auth_settings import require_login_enabled
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
-
-class SessionServices(OTPService, UserRepository):
-    def __init__(
-        self,
-        db: Session,
-        background_tasks: BackgroundTasks,
-        request: Request,
-    ):
-        OTPService.__init__(
-            self,
-            db=db,
-            background_tasks=background_tasks,
-            request=request,
-        )
-        UserRepository.__init__(self, db)
-
-    def all_session(self) -> GlobalResponse:
-        try:
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-            user: AccountTable = self.request.state.user
-            
-            sessions = [
-                SessionUserResponse.model_validate(session)
-                for session in user.sessions
-            ]
-            
-            return GlobalResponse(
-                success=True,
-                message="All transactions fetched successfully",
-                data={
-                    "session": sessions
-                }
-            )
-        
-        except HTTPException:
-            raise
-
-        except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-
-    def _current_session_id(self) -> str | None:
-        authorization = self.request.headers.get("Authorization", "")
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer" or not token:
-            return None
-
-        payload = TokenService().decode_token(token)
-        if not payload or payload.get("type") != "access":
-            return None
-        return payload.get("sid")
-
-    @staticmethod
-    def _revoke_sessions(sessions: List[SessionTable]) -> None:
-        logout_at = TimezoneHelpers.utcnow()
-        for session in sessions:
-            session.is_login = False
-            session.fcm_token = None
-            session.logout_at = logout_at
-
-    def logout_specific_session(self, session_id: str | None = None) -> GlobalResponse:
-        try:
-            user: AccountTable = self.request.state.user
-            session_id = session_id or self.request.path_params.get("session_id") or self.request.query_params.get("session_id")
-            if not session_id:
-                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Session ID is required")
-
-            session = self.db.query(SessionTable).filter(
-                SessionTable.account_id == user.account_id,
-                SessionTable.session_id == session_id,
-                SessionTable.is_login.is_(True),
-            ).first()
-            if not session:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=String.SESSION_NOT_FOUND)
-
-            self._revoke_sessions([session])
-            self.db.commit()
-            return GlobalResponse(success=True, message=String.LOGOUT_SUCCESSFUL, data={})
-        except HTTPException:
-            raise
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
-
-    def logout_all_other_sessions(self) -> GlobalResponse:
-        try:
-            user: AccountTable = self.request.state.user
-            current_session_id = self._current_session_id()
-            if not current_session_id:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
-
-            sessions = self.db.query(SessionTable).filter(
-                SessionTable.account_id == user.account_id,
-                SessionTable.is_login.is_(True),
-                SessionTable.session_id != current_session_id,
-            ).all()
-            self._revoke_sessions(sessions)
-            self.db.commit()
-            return GlobalResponse(success=True, message="All other sessions logged out successfully", data={})
-        
-        except HTTPException:
-            raise
-
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
-
-    def logout_all_session(self) -> GlobalResponse:
-        try:
-            user: AccountTable = self.request.state.user
-            sessions = self.db.query(SessionTable).filter(
-                SessionTable.account_id == user.account_id,
-                SessionTable.is_login.is_(True),
-            ).all()
-            self._revoke_sessions(sessions)
-            self.db.commit()
-            return GlobalResponse(success=True, message="All sessions logged out successfully", data={})
-        except HTTPException:
-            raise
-        except Exception as e:
-            self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
-    
-    
 
 
 class AccountServices(OTPService, UserRepository):
@@ -261,16 +129,19 @@ class AccountServices(OTPService, UserRepository):
                 email_data["title"],
                 email_data["body"],
             )
+            app_logger.info("Email change verification requested: account_id=%s", user.account_id)
             return GlobalResponse(
                 success=True,
                 message="Verification code sent to the new email address",
                 data={"email_address": self._mask_email(new_email), "expires_in_minutes": ENV.JWT_OTP_TOKEN_EXPIRE_MIN},
             )
+        
         except HTTPException:
             raise
-        except Exception as exc:
+
+        except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception("Email change request failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     async def verify_email_change(self, otp: str) -> GlobalResponse:
@@ -294,6 +165,7 @@ class AccountServices(OTPService, UserRepository):
             self.db.commit()
             self.db.refresh(user)
             await redis_manager.delete(key)
+            app_logger.info("Account email changed: account_id=%s", user.account_id)
 
             if previous_email:
                 notice = AuthenticationEmail.email_changed(
@@ -311,11 +183,13 @@ class AccountServices(OTPService, UserRepository):
         except IntegrityError:
             self.db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email address is already in use")
+        
         except HTTPException:
             raise
-        except Exception as exc:
+
+        except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception("Email change verification failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     async def change_phone(self, payload: ChangePhoneRequest) -> GlobalResponse:
@@ -357,21 +231,24 @@ class AccountServices(OTPService, UserRepository):
                 expires_in=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
             )
             self.background_tasks.add_task(
-                SMTPEmail().send_email,
+                email_manager.send_email,
                 user.email_address,
                 email_data["title"],
                 email_data["body"],
             )
+            app_logger.info("Phone change verification requested: account_id=%s", user.account_id)
             return GlobalResponse(
                 success=True,
                 message="Verification code sent to your current email address",
                 data={"email_address": self._mask_email(user.email_address), "expires_in_minutes": ENV.JWT_OTP_TOKEN_EXPIRE_MIN},
             )
+        
         except HTTPException:
             raise
-        except Exception as exc:
+
+        except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception("Phone change request failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     async def verify_phone_change(self, otp: str) -> GlobalResponse:
@@ -401,6 +278,7 @@ class AccountServices(OTPService, UserRepository):
             self.db.commit()
             self.db.refresh(user)
             await redis_manager.delete(key)
+            app_logger.info("Account phone number changed: account_id=%s", user.account_id)
             return GlobalResponse(
                 success=True,
                 message="Phone number changed successfully",
@@ -409,11 +287,13 @@ class AccountServices(OTPService, UserRepository):
         except IntegrityError:
             self.db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Phone number is already in use")
+        
         except HTTPException:
             raise
+        
         except Exception as exc:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception("Phone change verification failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def logout(self) -> GlobalResponse:
@@ -454,6 +334,7 @@ class AccountServices(OTPService, UserRepository):
             
             self.db.commit()
             self.db.refresh(session)
+            app_logger.info("User logged out: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -466,7 +347,7 @@ class AccountServices(OTPService, UserRepository):
         
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("User logout failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -489,6 +370,7 @@ class AccountServices(OTPService, UserRepository):
                 session.logout_at = TimezoneHelpers.utcnow()
 
             self.db.commit()
+            app_logger.info("All user sessions logged out: account_id=%s count=%s", user.account_id, len(sessions))
 
             return GlobalResponse(
                 success=True,
@@ -500,7 +382,7 @@ class AccountServices(OTPService, UserRepository):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Logout of all user sessions failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -508,6 +390,7 @@ class AccountServices(OTPService, UserRepository):
 
     def refresh_access_token(self, payload: AccessTokenRequest) -> GlobalResponse:
         try:
+            require_login_enabled(self.db)
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
@@ -561,6 +444,7 @@ class AccountServices(OTPService, UserRepository):
                 account_id=payload.get("sub"),
                 session_id=payload.get("sid"),
             )
+            app_logger.debug("User access token refreshed: account_id=%s", payload.get("sub"))
 
             return GlobalResponse(
                 success=True,
@@ -575,7 +459,7 @@ class AccountServices(OTPService, UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Access token refresh failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -610,6 +494,7 @@ class AccountServices(OTPService, UserRepository):
             existing.fcm_token = fcm_token
             self.db.commit()
             self.db.refresh(existing)
+            app_logger.info("FCM token updated: account_id=%s", user.account_id)
             
             return GlobalResponse(
                 success=True,
@@ -622,7 +507,7 @@ class AccountServices(OTPService, UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("FCM token update failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -706,6 +591,7 @@ class AccountServices(OTPService, UserRepository):
 
             self.db.commit()
             self.db.refresh(delete_record)
+            app_logger.info("Account deletion requested: account_id=%s request_id=%s", user.account_id, delete_record.id)
 
             return GlobalResponse(
                 success=True,
@@ -720,7 +606,7 @@ class AccountServices(OTPService, UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Account deletion request failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -776,7 +662,7 @@ class AccountServices(OTPService, UserRepository):
 
     #     except Exception as e:
     #         self.db.rollback()
-    #         print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+    #         app_logger.error(e)
             # raise HTTPException(
             #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             #         detail=String.SERVER_ERROR

@@ -3,8 +3,9 @@ from fastapi import HTTPException, status, Request, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 from typing import List
 
-from app.core.database import get_db
-from app.constants import AnsiColor, String
+from app.core.db.database import get_db
+from app.core.logger import app_logger
+from app.constants import String
 
 from app.utils import Hashing, TimezoneHelpers
 from app.models import SessionTable, AdminTable
@@ -46,6 +47,7 @@ class AdminVerificationService():
         async def permission_dependency(request: Request, db: Session = Depends(get_db)):
             current_admin = self.get_current_admin(request, db)
             if required_permission not in current_admin.role_permissions:
+                app_logger.warning("Admin permission denied: admin_id=%s permission=%s", current_admin.admin_id, required_permission)
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Permission denied: {required_permission} required"
@@ -67,6 +69,7 @@ class AdminVerificationService():
         async def any_permission_dependency(request: Request, db: Session = Depends(get_db)):
             current_admin = self.get_current_admin(request, db)
             if not any(perm in current_admin.role_permissions for perm in permissions):
+                app_logger.warning("Admin permission denied: admin_id=%s required_any=%s", current_admin.admin_id, permissions)
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Permission denied: one of {permissions} required"
@@ -88,6 +91,7 @@ class AdminVerificationService():
         async def all_permissions_dependency(request: Request, db: Session = Depends(get_db)):
             current_admin = self.get_current_admin(request, db)
             if not all(perm in current_admin.role_permissions for perm in permissions):
+                app_logger.warning("Admin permission denied: admin_id=%s required_all=%s", current_admin.admin_id, permissions)
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Permission denied: all of {permissions} required"
@@ -116,6 +120,7 @@ class AdminVerificationService():
             
             admin_role = AdminRole(current_admin.role)
             if role_hierarchy.get(admin_role, 0) < role_hierarchy.get(required_role, 0):
+                app_logger.warning("Admin role denied: admin_id=%s required_role=%s", current_admin.admin_id, required_role.value)
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Role denied: {required_role.value} or higher required"
@@ -144,6 +149,7 @@ class AdminVerificationService():
             current_admin = self.get_current_admin(request, db)
             admin_role = AdminRole(current_admin.role)
             if admin_role not in [AdminRole.MODERATOR, AdminRole.SUPER_ADMIN]:
+                app_logger.warning("Admin role denied: admin_id=%s required_role=moderator_or_higher", current_admin.admin_id)
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Moderator or super admin role required"
@@ -248,11 +254,13 @@ class AdminVerificationService():
 
             admin.role_permissions = self._get_role_permissions(admin)
             admin.token_payload = payload
+            app_logger.debug("Admin authorization succeeded: admin_id=%s", admin.admin_id)
             return admin
 
-        except HTTPException:
+        except HTTPException as exc:
+            app_logger.warning("Admin authorization rejected: status=%s", exc.status_code)
             raise
         except Exception as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception("Unexpected admin authorization failure")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 

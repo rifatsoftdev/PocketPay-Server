@@ -6,7 +6,7 @@ from app.schema import PaymentRequest, GlobalResponse
 from app.enums import TransactionType, TransactionStatus, TransactionDirection
 from app.services.dev.developer_services import DeveloperServices
 
-from app.core.database import get_db, SessionLocal
+from app.core.db.database import get_db, SessionLocal
 
 
 

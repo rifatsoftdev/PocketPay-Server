@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from app.core.logger import app_logger
 from app.utils import Generators, Hashing
 from app.models import AccountTable, UserProfileTable, WalletTable, SettingsTable
 from app.utils.hashing import Hashing
@@ -34,7 +35,7 @@ class UserRepository:
                 return None
     
             user: AccountTable = self.db.query(AccountTable).filter(or_(*filters)).first()
-    
+            app_logger.debug("Account lookup completed: found=%s", user is not None)
             return user
             
     def create_new_user(
@@ -90,6 +91,7 @@ class UserRepository:
             settings = SettingsTable(account_id=account_id)
             self.db.add(settings)
             self.db.flush()
+            app_logger.debug("Account records initialized: account_id=%s", account_id)
         
             return account
     

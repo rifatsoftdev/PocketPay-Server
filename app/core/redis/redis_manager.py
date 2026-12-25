@@ -3,7 +3,7 @@
 import json
 from typing import Any, Optional
 
-from app.core.redis import redis_client
+from app.core.redis.config import redis_client
 
 
 class RedisManager:

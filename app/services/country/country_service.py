@@ -1,7 +1,9 @@
 from fastapi import HTTPException, Request, status, BackgroundTasks
 from sqlalchemy.orm import Session
 
-from app.constants import AnsiColor, String
+from app.core.logger import app_logger
+
+from app.constants import String
 from app.models import CountryTable, AdminTable
 from app.enums import ActivityStatus, NotificationType
 from app.schema import CountryResponse, NewCountryRequest, GlobalResponse, DisableCountryRequest
@@ -122,6 +124,7 @@ class CountryService(TokenGenerators):
             ).all()
 
             countrys = [CountryResponse.model_validate(p) for p in country]
+            app_logger.debug("Active country list retrieved: count=%s", len(countrys))
 
             return GlobalResponse(
                 success=True,
@@ -133,10 +136,13 @@ class CountryService(TokenGenerators):
 
         except HTTPException:
             raise
-        
+
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Active country list retrieval failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def add_new_country(
         self,
@@ -149,14 +155,12 @@ class CountryService(TokenGenerators):
             requester = self._verify_requester(payload)
             user = requester["user"]
 
-            # print(user)
-
             name: str = payload.counrty_name
             code: str = payload.counrty_code
             flag_emoji: str = payload.flag_emoji
             currency: str = payload.currency
             currency_symbol: str = payload.currency_symbol
-            
+
             country_id = Generators.generate_id("country")
 
             # check existin
@@ -171,7 +175,7 @@ class CountryService(TokenGenerators):
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=String.COUNTRIES_ALREADY_EXISTS
                 )
-            
+
             # create new country
             country = CountryTable(
                 counrty_id=country_id,
@@ -208,6 +212,7 @@ class CountryService(TokenGenerators):
 
             self.db.commit()
             self.db.refresh(country)
+            app_logger.info("Country created: country_id=%s", country.counrty_id)
 
             return GlobalResponse(
                 success=True,
@@ -227,8 +232,11 @@ class CountryService(TokenGenerators):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Country creation failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def inactive_country(
         self,
@@ -250,17 +258,18 @@ class CountryService(TokenGenerators):
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.NO_COUNTRY_FOUND
                 )
-            
+
             if (country.status == ActivityStatus.INACTIVE):
                 raise HTTPException(
                     status_code=409,
                     detail="Country Alrady Inactive"
                 )
-            
+
             country.status = ActivityStatus.INACTIVE
-            
+
             self.db.commit()
             self.db.refresh(country)
+            app_logger.info("Country deactivated: country_id=%s", country.counrty_id)
 
             return GlobalResponse(
                 success=True,
@@ -273,8 +282,11 @@ class CountryService(TokenGenerators):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Country deactivation failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def active_country(
         self,
@@ -296,17 +308,18 @@ class CountryService(TokenGenerators):
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.NO_COUNTRY_FOUND
                 )
-            
+
             if (country.status == ActivityStatus.ACTIVE):
                 raise HTTPException(
                     status_code=409,
                     detail="Country Alrady Active"
                 )
-            
+
             country.status = ActivityStatus.ACTIVE
-            
+
             self.db.commit()
             self.db.refresh(country)
+            app_logger.info("Country activated: country_id=%s", country.counrty_id)
 
             return GlobalResponse(
                 success=True,
@@ -319,8 +332,11 @@ class CountryService(TokenGenerators):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Country activation failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def edit_country(
         self,
@@ -359,6 +375,7 @@ class CountryService(TokenGenerators):
 
             self.db.commit()
             self.db.refresh(country)
+            app_logger.info("Country updated: country_id=%s", country.counrty_id)
 
             return GlobalResponse(
                 success=True,
@@ -378,6 +395,9 @@ class CountryService(TokenGenerators):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-    
+            app_logger.exception("Country update failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
+

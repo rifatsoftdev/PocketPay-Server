@@ -1,6 +1,6 @@
 # from app.models.admin_session_table import AdminSessionTable
 from app.models.admin_table import AdminTable
-from app.models.app_configurations_table import AppConfigTable
+from app.models.configurations_table import AppConfigTable
 from app.models.bank_table import BankTable
 from app.models.cloudinary_history_table import CloudinaryHistory
 from app.models.country_table import CountryTable

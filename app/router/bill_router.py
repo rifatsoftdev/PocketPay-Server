@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, BackgroundTasks, Query, Request
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 from app.schema import (
     BillProviderCreateRequest,
     PayBillRequest,

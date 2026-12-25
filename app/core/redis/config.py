@@ -1,4 +1,4 @@
-# PocketPay-Server/app/core/redis.py
+# PocketPay-Server/app/core/config.py
 
 import redis.asyncio as redis
 

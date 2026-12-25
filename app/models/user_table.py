@@ -1,7 +1,7 @@
 from sqlalchemy import Column, ForeignKey, String, DateTime, Boolean, Enum, Integer, Numeric, JSON
 from sqlalchemy.orm import relationship
 
-from app.core.database import Base
+from app.core.db.database import Base
 from app.enums.user_enum import Gender, UserType
 from app.enums import BillCategory, ActivityStatus
 

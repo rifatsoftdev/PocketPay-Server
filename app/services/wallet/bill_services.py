@@ -3,6 +3,7 @@ from fastapi import BackgroundTasks, HTTPException, Request
 from sqlalchemy.orm import Session
 from decimal import Decimal
 
+from app.core.logger import app_logger
 from app.constants import AnsiColor, String
 from app.enums import ActivityStatus, BillCategory, NotificationType, TransactionType
 from app.models import BillProviderProfileTable, TransactionTable, AccountTable
@@ -101,8 +102,11 @@ class BillServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def get_bill_categories(self, category: str) -> GlobalResponse:
         try:
@@ -131,8 +135,11 @@ class BillServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
     
     def bill_transaction_details(self, payload: BillTransactionDetailsRequest) -> GlobalResponse:
         try:
@@ -164,10 +171,15 @@ class BillServices:
                     "created_at": tx.created_at,
                 }
             )
-        except HTTPException: raise
+        except HTTPException:
+            raise
+
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def pay_bill(
         self,
@@ -247,8 +259,11 @@ class BillServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def add_bill_provider(self, request: BillProviderCreateRequest) -> GlobalResponse:
         try:
@@ -308,7 +323,7 @@ class BillServices:
                 )
 
             except Exception as e:
-                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Notification failed: {e}")
+                app_logger.error(e)
 
             self.db.commit()
             self.db.refresh(new_provider)
@@ -322,6 +337,9 @@ class BillServices:
         except HTTPException: raise
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 

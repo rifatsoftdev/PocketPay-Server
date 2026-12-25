@@ -1,6 +1,6 @@
 from fastapi import WebSocket, WebSocketException, status
 
-from app.core.database import SessionLocal
+from app.core.db.database import SessionLocal
 from app.models import AccountTable, AdminTable, SessionTable
 from app.services.auth.token_service import TokenService
 

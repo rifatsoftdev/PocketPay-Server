@@ -3,7 +3,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from decimal import Decimal
 
-from app.constants import String, AnsiColor
+from app.core.logger import app_logger
+
+from app.constants import String
 from app.enums import TransactionType, TransactionMethod, TransactionDirection, TransactionStatus, NotificationType
 from app.schema import PaymentRequest, GlobalResponse
 from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionTable, AccountTable
@@ -24,7 +26,7 @@ class DeveloperServices:
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-    
+
     def auto_payment(self, payload: PaymentRequest):
         try:
             if payload.amount <= 0:
@@ -140,6 +142,7 @@ class DeveloperServices:
 
             self.db.commit()
             self.db.refresh(transaction)
+            app_logger.info("Developer payment completed: transaction_id=%s developer_id=%s", transaction_id, dev_user.account_id)
 
             # Notify Developer via WebSocket
             self.background_tasks.add_task(
@@ -173,9 +176,12 @@ class DeveloperServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-    
+            app_logger.exception("Developer automatic payment failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
+
     async def dev_connect(self, websocket: WebSocket, user_id: str):
         api_key = websocket.query_params.get("api_key")
         secret_key = websocket.query_params.get("secret_key")
@@ -198,16 +204,20 @@ class DeveloperServices:
 
             await websocket.accept()
             DeveloperServices.developer_connections[user_id] = websocket
+            app_logger.info("Developer websocket connected: user_id=%s", user_id)
 
             try:
                 while True:
                     await websocket.receive_text()
+
             except WebSocketDisconnect:
                 DeveloperServices.developer_connections.pop(user_id, None)
-                print(f"{AnsiColor.GREEN}INFO{AnsiColor.RESET}:     developer {user_id} disconnected")
+                app_logger.info("Developer websocket disconnected: user_id=%s", user_id)
+
         except Exception as e:
             DeveloperServices.developer_connections.pop(user_id, None)
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Developer websocket connection failed")
+
             try:
                 await websocket.close(code=1011)
             except Exception:
@@ -248,6 +258,7 @@ class DeveloperServices:
             self.db.add(dev)
             self.db.commit()
             self.db.refresh(dev)
+            app_logger.info("Developer access requested: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -264,8 +275,11 @@ class DeveloperServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Developer request creation failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def cancel_developer(self):
         try:
@@ -285,6 +299,7 @@ class DeveloperServices:
             # dev.updated_at = TimezoneHelpers.utcnow()
             self.db.commit()
             self.db.refresh(dev)
+            app_logger.info("Developer access disabled: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -301,8 +316,11 @@ class DeveloperServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Developer request cancellation failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
 
 

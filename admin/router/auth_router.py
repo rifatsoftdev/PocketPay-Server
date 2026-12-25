@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import Optional
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 from admin.schema.admin_schema import *
 from app.schema.global_schema import GlobalResponse
 from app.services.admin.admin_services import AdminManagementServices

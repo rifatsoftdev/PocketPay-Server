@@ -1,7 +1,7 @@
 import os, json
+
 from datetime import datetime, timezone
 from pathlib import Path
-
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
@@ -179,8 +179,11 @@ class WalletService:
             raise
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Cancel Trx Error: {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
     
     def send_reward(
         self,
@@ -190,7 +193,6 @@ class WalletService:
         amount: Decimal,
     ):
         try:
-            # print(String.SYSTEM_USER_ID, user_id)
             process_status: bool = self.process_transaction(
                 sender_id=String.SYSTEM_USER_ID,
                 receiver_id=user_id,
@@ -215,15 +217,17 @@ class WalletService:
                     ))
                     
                 except Exception as e:
-                    print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Reward notification failed: {e}")
-                    
+                    app_logger.error(e)
 
         except HTTPException:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     def __revert_profit(self, amount: float) -> None:
         try:
@@ -375,8 +379,8 @@ class WalletService:
 
                 
             except Exception as e:
-                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Send money notification failed: {e}")
-
+                app_logger.error(e)
+            
             self.db.commit()
             self.db.refresh(sender_wallet)
             self.db.refresh(receiver_wallet)
@@ -400,7 +404,10 @@ class WalletService:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.error(e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     

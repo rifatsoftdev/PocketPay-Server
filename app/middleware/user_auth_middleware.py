@@ -2,7 +2,7 @@ from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.core.database import SessionLocal
+from app.core.db.database import SessionLocal
 from app.constants import AnsiColor, String
 from app.models import AccountTable
 from app.services.auth.user_verification import UserVerificationService

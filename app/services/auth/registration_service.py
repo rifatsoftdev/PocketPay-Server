@@ -2,18 +2,21 @@ from fastapi import HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
 import uuid
 
+from app.core.logger import app_logger
+from app.core.redis import redis_manager
+
 from app.constants import AnsiColor, ENV, String
 from app.enums import NotificationType
 from app.utils import Generators, Hashing, Validator, Helpers
-from app.models import AccountTable, SettingsTable, SessionTable, WalletTable, NotificationTable, CountryTable
+from app.models import AccountTable, CountryTable
 from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVerificationRequest, RegistrationOTPResendRequest
 
 from app.services.wallet.wallet_service import WalletService
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 from app.services.auth.user_repository import UserRepository
-from app.services.redis_manager import redis_manager
+from app.services.auth.auth_settings import require_registration_enabled
 
-from app.integrations.email.smtp_email import SMTPEmail
+from app.integrations.email import email_manager
 from app.templates.emails import AuthenticationEmail
 
 
@@ -36,12 +39,25 @@ class RegistrationService(WalletService, UserRepository):
     ) -> GlobalResponse:
         """Register a user and apply referral/welcome rewards."""
         try:
+            require_registration_enabled(self.db)
             authorization: str = self.request.headers.get("Authorization")
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
             platform: str = self.request.headers.get("X-Platform")
+
+
+            if (payload.referral_account):
+                referral: AccountTable = self.check_user_already_exists(
+                    email_address=payload.referral_account
+                )
+
+                if not referral:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Referral not found."
+                    )
             
             country: CountryTable = self.db.query(CountryTable).filter(
                 CountryTable.country_code == payload.country_code
@@ -68,7 +84,7 @@ class RegistrationService(WalletService, UserRepository):
                 )
 
             # save data on redis for phone and email veryfication
-            registration_id = str(uuid.uuid4())
+            registration_id: str = Generators.generate_registration_id()
             redis_key = f"registration:{registration_id}"
 
             registration_data = {
@@ -116,11 +132,12 @@ class RegistrationService(WalletService, UserRepository):
                 expires_in=5,
             )
             self.background_tasks.add_task(
-                SMTPEmail().send_email,
+                email_manager.send_email,
                 payload.email_address,
                 email_data["title"],
                 email_data["body"]
             )
+            app_logger.info("Registration verification codes issued: registration_id=%s", registration_id)
 
             # TODO: Add an SMS provider and send `make_phone_otp` to
             # `payload.country_code + payload.phone_number`.
@@ -150,17 +167,25 @@ class RegistrationService(WalletService, UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Registration request failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     async def resend_otp(self, payload: RegistrationOTPResendRequest) -> GlobalResponse:
         try:
+            require_registration_enabled(self.db)
             method = payload.method.lower()
             if method not in {"email", "sms"}:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Method must be email or sms")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Method must be email or sms"
+                )
 
             registration_key = f"registration:{payload.registration_id}"
             registration_data = await redis_manager.get(registration_key)
+
             if not registration_data:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -175,9 +200,12 @@ class RegistrationService(WalletService, UserRepository):
                 )
 
             if registration_data.get("email_verified") == "true":
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is already verified")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Email is already verified"
+                )
 
-            otp = Generators.generate_otp()
+            otp: str = Generators.generate_otp()
             await redis_manager.set(
                 key=f"registration:{payload.registration_id}:email",
                 value=otp,
@@ -189,11 +217,13 @@ class RegistrationService(WalletService, UserRepository):
                 expires_in=5,
             )
             self.background_tasks.add_task(
-                SMTPEmail().send_email,
+                email_manager.send_email,
                 registration_data["email_address"],
                 email_data["title"],
                 email_data["body"],
             )
+            app_logger.info("Registration email verification code resent: registration_id=%s", payload.registration_id)
+
             return GlobalResponse(
                 success=True,
                 message="A new verification code has been sent to your email.",
@@ -205,14 +235,18 @@ class RegistrationService(WalletService, UserRepository):
         
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Registration OTP resend failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
     async def register_verification(
         self,
         payload: PhoneEmailVerificationRequest
     ):
         try:
+            require_registration_enabled(self.db)
             authorization: str = self.request.headers.get("Authorization")
             user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
@@ -269,6 +303,16 @@ class RegistrationService(WalletService, UserRepository):
                     detail="Failed to create user. Please try again."
                 )
 
+            # referral and user reword
+            # TODO
+            if (registration_data.get("referral_account")):
+                referral: AccountTable = self.check_user_already_exists(
+                    email_address=registration_data.get("referral_account")
+                )
+
+
+
+
             NotificationServices(self.db, self.background_tasks).send_notification(
                 NotificationData(
                     user_id=created_user.account_id,
@@ -279,6 +323,7 @@ class RegistrationService(WalletService, UserRepository):
             )
             self.db.commit()
             self.db.refresh(created_user)
+            app_logger.info("User registration completed: account_id=%s", created_user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -303,7 +348,10 @@ class RegistrationService(WalletService, UserRepository):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
-            raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
+            app_logger.exception("Registration verification failed")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR
+            )
 
      

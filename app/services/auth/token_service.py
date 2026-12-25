@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from jose import JWTError, jwt
 
+from app.core.logger import app_logger
 from app.constants import ENV
 
 
@@ -43,7 +44,7 @@ class TokenGenerators:
             )
         
         except JWTError as e:
-            print(e)
+            app_logger.debug("Token decode rejected: error_type=%s", type(e).__name__)
             return None
     
 

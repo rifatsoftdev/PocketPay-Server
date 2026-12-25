@@ -4,9 +4,9 @@ from sqlalchemy.orm import Session
 from decimal import Decimal
 
 from app.constants import String
-from app.models import AccountTable, WalletTable, TransactionTable
+from app.models import AccountTable, WalletTable, TransactionTable, KYCTable
 from app.services.transaction.service_charge import ServiceChargeService
-from app.enums import TransactionType, TransactionMethod, TransactionStatus
+from app.enums import TransactionType, TransactionMethod, TransactionStatus, KYCStatus
 from app.utils import TimezoneHelpers, Generators
 from app.services.notification.noticication_services import NotificationData, NotificationServices
 
@@ -25,6 +25,7 @@ class TransactionService:
     def process_internal_transaction(
         self,
         sender_account: AccountTable,
+        sender_password: str,
         receiver_account: AccountTable,
         amount: Decimal,
         tnx_type: TransactionType
@@ -43,10 +44,12 @@ class TransactionService:
                     detail="Sender and receiver cannot be same"
                 )
 
-            if tnx_type != TransactionType.SEND_MONEY:
+            sender_kyc: KYCTable = sender_account.user_kyc
+
+            if (not sender_kyc or sender_kyc.kyc_status != KYCStatus.VERIFIED):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Unsupported transaction type for internal transfer",
+                    detail="",
                 )
 
             sender_wallet: WalletTable = sender_account.wallet
@@ -75,7 +78,7 @@ class TransactionService:
                 tnx_type=tnx_type,
                 method=TransactionMethod.INTERNAL,
             )
-            total_debit = amount + service_charge
+            total_debit: Decimal = amount + service_charge
 
             if sender_wallet.available_balance < total_debit:
                 raise HTTPException(
@@ -143,6 +146,7 @@ class TransactionService:
 
             self.db.commit()
             self.db.refresh(transaction)
+            
             return transaction
 
         except HTTPException:

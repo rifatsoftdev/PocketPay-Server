@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from typing import Optional
 
-from app.core.database import get_db
+from app.core.db.database import get_db
 from app.schema import GlobalResponse, KYCUpdateRequest, AdminNotifyRequest
 
 from admin.schema.admin_schema import *

@@ -1,13 +1,12 @@
 from fastapi import BackgroundTasks, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_, func, desc
-from datetime import timedelta
 from typing import Optional
 from decimal import Decimal
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
-
-from app.constants import AnsiColor, String
+from app.core.logger import app_logger
+from app.constants import String
 from app.enums import NotificationType, NotificationCreator, TransactionStatus, KYCStatus
 from app.models import (
     DeletedUserTable, SettingsTable,
@@ -70,6 +69,7 @@ class AdminAccessServices(UserVerificationService):
                 "cancelled": self.db.query(TransactionTable).filter(TransactionTable.status == TransactionStatus.CANCELLED.value).count(),
                 "refunded": self.db.query(TransactionTable).filter(TransactionTable.status == TransactionStatus.REFUNDED.value).count(),
             }
+            app_logger.debug("Admin dashboard statistics collected for users=%s transactions=%s", total_users, total_transactions)
 
 
             # Wallet balance
@@ -86,8 +86,6 @@ class AdminAccessServices(UserVerificationService):
             recent_users = self.db.query(DeletedUserTable).order_by(desc(
                 DeletedUserTable.created_at
             )).limit(5).all()
-            
-            # print(f"{total_users} {active_users} {total_transactions} {total_tx_amount} {total_wallets_balance} {new_users_today} {transactions_today} {amount_today}")
             
             return GlobalResponse(
                 success=True,
@@ -130,7 +128,7 @@ class AdminAccessServices(UserVerificationService):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin dashboard statistics query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def list_users(
@@ -195,6 +193,7 @@ class AdminAccessServices(UserVerificationService):
             # Apply pagination
             offset = (page - 1) * limit
             users = query.offset(offset).limit(limit).all()
+            app_logger.debug("Admin user list retrieved: page=%s limit=%s total=%s", page, limit, total)
             
             # Format response
             user_list = []
@@ -239,7 +238,7 @@ class AdminAccessServices(UserVerificationService):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Admin user list query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def list_transactions(
@@ -295,6 +294,7 @@ class AdminAccessServices(UserVerificationService):
             # Apply pagination
             offset = (page - 1) * limit
             transactions = query.order_by(desc(TransactionTable.created_at)).offset(offset).limit(limit).all()
+            app_logger.debug("Admin transaction list retrieved: page=%s limit=%s total=%s", page, limit, total)
             
             # Format response
             transaction_list = []
@@ -327,7 +327,7 @@ class AdminAccessServices(UserVerificationService):
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin transaction list query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def get_transaction_details(
@@ -341,6 +341,8 @@ class AdminAccessServices(UserVerificationService):
             
             if not transaction:
                 raise HTTPException(status_code=404, detail="Transaction not found")
+
+            app_logger.debug("Admin transaction details retrieved: transaction_id=%s", transaction_id)
             
             return GlobalResponse(
                 success=True,
@@ -366,7 +368,7 @@ class AdminAccessServices(UserVerificationService):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin transaction detail query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def cancel_transaction(
@@ -418,6 +420,7 @@ class AdminAccessServices(UserVerificationService):
                     self.db.add(refund_tx)
             
             self.db.commit()
+            app_logger.info("Admin cancelled transaction_id=%s previous_status=%s", transaction_id, old_status)
             
             return GlobalResponse(
                 success=True,
@@ -436,7 +439,7 @@ class AdminAccessServices(UserVerificationService):
         except HTTPException:
             raise
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin transaction cancellation failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def list_wallets(
@@ -483,6 +486,7 @@ class AdminAccessServices(UserVerificationService):
                 .limit(limit)
                 .all()
             )
+            app_logger.debug("Admin wallet list retrieved: page=%s limit=%s total=%s", page, limit, total)
             
             # Format response
             wallet_list = []
@@ -513,7 +517,7 @@ class AdminAccessServices(UserVerificationService):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin wallet list query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def list_kyc_request(self) -> GlobalResponse:
@@ -521,6 +525,7 @@ class AdminAccessServices(UserVerificationService):
         kycLists = self.db.query(KYCTable).filter(
             KYCTable.kyc_status == KYCStatus.PENDING
         ).order_by(desc(KYCTable.created_at)).all()
+        app_logger.debug("Admin pending KYC requests retrieved: count=%s", len(kycLists))
 
         kyc_pending_list = []
 
@@ -590,7 +595,7 @@ class AdminAccessServices(UserVerificationService):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin KYC detail query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
     
     def update_kyc_request(self, payload: KYCUpdateRequest) -> GlobalResponse:
@@ -655,9 +660,10 @@ class AdminAccessServices(UserVerificationService):
                     )
                 )
             except Exception as e:
-                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     KYC notification failed: {e}")
+                app_logger.exception("Failed to send KYC status notification for user_id=%s", payload.user_id)
 
             self.db.commit()
+            app_logger.info("Admin updated KYC status: user_id=%s status=%s", payload.user_id, new_status.value)
 
             return GlobalResponse(
                 success=True,
@@ -673,7 +679,7 @@ class AdminAccessServices(UserVerificationService):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin KYC update failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
 
@@ -732,8 +738,15 @@ class AdminAccessServices(UserVerificationService):
                     )
                 )
                 self.db.commit()
+                app_logger.info(
+                    "Admin notification queued: user_id=%s push=%s email=%s sms=%s",
+                    target_user_id,
+                    push_allowed,
+                    payload.send_email,
+                    payload.send_sms,
+                )
             except Exception as e:
-                print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     Admin notification delivery failed: {e}")
+                app_logger.exception("Admin notification delivery failed for user_id=%s", target_user_id)
 
             return GlobalResponse(
                 success=True,
@@ -752,7 +765,7 @@ class AdminAccessServices(UserVerificationService):
         
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin user notification operation failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def list_delete_account_requests(
@@ -837,7 +850,7 @@ class AdminAccessServices(UserVerificationService):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin deletion request list query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def approve_delete_account_request(
@@ -865,6 +878,7 @@ class AdminAccessServices(UserVerificationService):
                 delete_request.processed_at = TimezoneHelpers.utcnow()
                 delete_request.updated_at = TimezoneHelpers.utcnow()
                 self.db.commit()
+                app_logger.info("Admin marked deletion request processed without account: request_id=%s", request_id)
 
                 return GlobalResponse(
                     success=True,
@@ -899,6 +913,7 @@ class AdminAccessServices(UserVerificationService):
             delete_request.updated_at = TimezoneHelpers.utcnow()
 
             self.db.commit()
+            app_logger.info("Admin approved account deletion request: request_id=%s user_id=%s", request_id, delete_request.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -916,7 +931,7 @@ class AdminAccessServices(UserVerificationService):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin deletion request approval failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def reject_delete_account_request(
@@ -946,6 +961,7 @@ class AdminAccessServices(UserVerificationService):
 
             self.db.delete(delete_request)
             self.db.commit()
+            app_logger.info("Admin rejected account deletion request: request_id=%s user_id=%s", request_id, user_id)
 
             return GlobalResponse(
                 success=True,
@@ -962,5 +978,5 @@ class AdminAccessServices(UserVerificationService):
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin deletion request rejection failed")
             raise HTTPException(status_code=500, detail="Internal server error")

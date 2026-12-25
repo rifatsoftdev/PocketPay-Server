@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.logger import app_logger
 from app.enums import FeeCalculationType, FeePayer
 from app.models import TransactionFeeTable
 from app.schema import GlobalResponse
@@ -39,20 +40,25 @@ class TransactionFeeServices:
         }
 
     def get_fees(self) -> GlobalResponse:
-        fees = (
-            self.db.query(TransactionFeeTable)
-            .order_by(
-                TransactionFeeTable.transaction_type,
-                TransactionFeeTable.transaction_method,
-                TransactionFeeTable.fee_type,
+        try:
+            fees = (
+                self.db.query(TransactionFeeTable)
+                .order_by(
+                    TransactionFeeTable.transaction_type,
+                    TransactionFeeTable.transaction_method,
+                    TransactionFeeTable.fee_type,
+                )
+                .all()
             )
-            .all()
-        )
-        return GlobalResponse(
-            success=True,
-            message="Transaction fees fetched successfully",
-            data={"fees": [self._serialize(fee) for fee in fees]},
-        )
+            app_logger.debug("Transaction fees retrieved: count=%s", len(fees))
+            return GlobalResponse(
+                success=True,
+                message="Transaction fees fetched successfully",
+                data={"fees": [self._serialize(fee) for fee in fees]},
+            )
+        except Exception:
+            app_logger.exception("Transaction fee retrieval failed")
+            raise
 
     def update_fee(self, fee_id: str, payload: dict) -> GlobalResponse:
         unknown_fields = set(payload) - self.EDITABLE_FIELDS
@@ -92,6 +98,7 @@ class TransactionFeeServices:
 
             self.db.commit()
             self.db.refresh(fee)
+            app_logger.info("Transaction fee updated: fee_id=%s", fee_id)
             return GlobalResponse(
                 success=True,
                 message="Transaction fee updated successfully",
@@ -105,6 +112,7 @@ class TransactionFeeServices:
             raise HTTPException(status_code=400, detail=str(exc))
         except Exception:
             self.db.rollback()
+            app_logger.exception("Transaction fee update failed: fee_id=%s", fee_id)
             raise
 
     @staticmethod

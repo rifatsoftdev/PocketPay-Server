@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.constants.colors import AnsiColor
-from app.core.database import get_db
+from app.core.db.database import get_db
 from app.models import AccountTable
 
 

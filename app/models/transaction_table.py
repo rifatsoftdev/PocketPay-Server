@@ -1,7 +1,7 @@
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum, Numeric, JSON
 from sqlalchemy.orm import relationship
 
-from app.core.database import Base
+from app.core.db.database import Base
 from app.enums import TransactionType, TransactionStatus, TransactionMethod
 from app.utils.helpers import utcnow
 

@@ -47,6 +47,14 @@ class Generators:
         """Generate a 6-digit OTP."""
         return str(secrets.randbelow(900000) + 100000)
 
+    @staticmethod
+    def generate_session_id() -> str:
+        return str(uuid.uuid4())
+
+    @staticmethod
+    def generate_registration_id() -> str:
+        return str(uuid.uuid4())
+
 
 
 # if __name__ == "__main__":

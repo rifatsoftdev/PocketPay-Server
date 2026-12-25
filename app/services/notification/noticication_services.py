@@ -11,7 +11,8 @@ from firebase_admin.exceptions import FirebaseError
 from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
-from app.constants import AnsiColor, ENV
+from app.constants import ENV
+from app.core.logger import app_logger
 from app.enums import NotificationCreator, NotificationType
 from app.models import AccountTable, NotificationTable, SessionTable
 from app.templates.notification_template import NotificationTemplate
@@ -92,11 +93,12 @@ class NotificationServices:
             if isinstance(credential_data, str):
                 credential_data = json.loads(credential_data)
             if not credential_data:
+                app_logger.warning("Firebase notification delivery skipped: credentials are not configured")
                 return False
             firebase_admin.initialize_app(credentials.Certificate(credential_data))
             self._firebase_ready = True
         except Exception as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: Firebase notification setup failed: {exc}")
+            app_logger.exception("Firebase notification setup failed")
             self._firebase_ready = False
         return self._firebase_ready
 
@@ -122,13 +124,15 @@ class NotificationServices:
                 data={key: NotificationData._stringify(value) for key, value in payload.items()},
                 token=fcm_token,
             )
-            return bool(messaging.send(message))
+            sent = bool(messaging.send(message))
+            app_logger.debug("Push notification delivery completed: success=%s", sent)
+            return sent
         except UnregisteredError:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: Device unregistered")
+            app_logger.warning("Push notification token is unregistered")
         except FirebaseError as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {exc}")
+            app_logger.exception("Firebase push notification failed")
         except Exception as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: Push notification failed: {exc}")
+            app_logger.exception("Push notification delivery failed")
         return False
 
     def send_by_email(self, to_email: str, data: NotificationData, content: dict = None) -> bool:
@@ -146,19 +150,21 @@ class NotificationServices:
                 server.starttls()
                 server.login(email_address, email_password)
                 server.sendmail(email_address, to_email, msg.as_string())
+            app_logger.debug("Email notification delivery completed")
             return True
         except Exception as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: Email notification failed: {exc}")
+            app_logger.exception("Email notification delivery failed")
             return False
 
     def send_by_sms(self, phone_number: str, data: NotificationData, content: dict = None) -> bool:
         sms_content = content or data.render()["sms"]
-        print(f"{AnsiColor.GREEN}SMS SENT{AnsiColor.RESET} to {phone_number}: {sms_content['title']} - {sms_content['body']}")
+        app_logger.info("SMS notification handler invoked (delivery is simulated)")
         return True
 
     def send_notification(self, data: NotificationData) -> bool:
         """Save an in-app notification and queue online push/offline email delivery."""
         if not data.user_id:
+            app_logger.warning("Notification skipped: recipient account_id is missing")
             return False
 
         user = self.db.query(AccountTable).filter(
@@ -166,6 +172,7 @@ class NotificationServices:
         ).first()
         if not user:
             # Admin IDs and deleted accounts do not have a NotificationTable recipient.
+            app_logger.debug("Notification skipped: recipient account was not found")
             return False
 
         content = data.render()
@@ -208,6 +215,16 @@ class NotificationServices:
                 content=content,
                 notification_id=notification_id,
             )
+            app_logger.debug(
+                "Notification queued: account_id=%s push=%s email=%s sms=%s persisted=%s",
+                user.account_id,
+                data.push,
+                data.email,
+                data.sms,
+                data.persist,
+            )
+        else:
+            app_logger.debug("Notification persisted without background delivery: account_id=%s", user.account_id)
         return True
 
     async def _deliver(
@@ -247,3 +264,4 @@ class NotificationServices:
         # If an online connection went stale during delivery, fall back to email.
         if is_online and data.push and not delivered and email_address:
             self.send_by_email(email_address, data, content["email"])
+        app_logger.debug("Notification delivery completed: account_id=%s delivered=%s", account_id, delivered)

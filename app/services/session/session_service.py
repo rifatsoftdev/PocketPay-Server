@@ -1,5 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
+
+from app.core.logger import app_logger
 from datetime import datetime, timedelta
 
 from app.models import SessionTable
@@ -25,10 +27,12 @@ class SessionService:
                 SessionTable.is_login == True
             ).first()
 
-            return session is not None
+            is_logged_in = session is not None
+            app_logger.debug("Session login check completed: user_id=%s active=%s", user_id, is_logged_in)
+            return is_logged_in
 
         except SQLAlchemyError as e:
-            print("DB ERROR check_login:", e)
+            app_logger.exception("Session login check failed")
             return False
 
 
@@ -57,11 +61,12 @@ class SessionService:
             session.logout_at = datetime.utcnow()
 
             db.commit()
+            app_logger.info("Session logout completed: user_id=%s", user_id)
             return True
 
         except SQLAlchemyError as e:
             db.rollback()
-            print("DB ERROR perform_logout:", e)
+            app_logger.exception("Session logout failed")
             return False
 
 
@@ -76,15 +81,17 @@ class SessionService:
         uuid: str
     ) -> SessionTable | None:
         try:
-            return db.query(SessionTable).filter(
+            session = db.query(SessionTable).filter(
                 SessionTable.user_id == user_id,
                 SessionTable.device_id == android_id,
                 SessionTable.device_uuid == uuid,
                 SessionTable.is_login == True
             ).first()
+            app_logger.debug("Active session lookup completed: user_id=%s found=%s", user_id, session is not None)
+            return session
 
         except SQLAlchemyError as e:
-            print("DB ERROR get_active_session:", e)
+            app_logger.exception("Active session lookup failed")
             return None
 
 
@@ -111,11 +118,12 @@ class SessionService:
 
             session.last_seen_at = datetime.utcnow()
             db.commit()
+            app_logger.debug("Session heartbeat updated: user_id=%s", user_id)
             return True
 
         except SQLAlchemyError as e:
             db.rollback()
-            print("DB ERROR update_last_seen:", e)
+            app_logger.exception("Session last-seen update failed")
             return False
 
 
@@ -137,11 +145,12 @@ class SessionService:
             })
 
             db.commit()
+            app_logger.info("User sessions force-logged out: user_id=%s count=%s", user_id, result)
             return result
 
         except SQLAlchemyError as e:
             db.rollback()
-            print("DB ERROR force_logout_user:", e)
+            app_logger.exception("Forced user logout failed")
             return 0
 
 
@@ -162,9 +171,10 @@ class SessionService:
             ).delete()
 
             db.commit()
+            app_logger.info("Old sessions cleaned up: count=%s retention_days=%s", result, days)
             return result
 
         except SQLAlchemyError as e:
             db.rollback()
-            print("DB ERROR cleanup_old_sessions:", e)
+            app_logger.exception("Old session cleanup failed")
             return 0

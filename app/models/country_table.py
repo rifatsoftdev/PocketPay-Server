@@ -1,6 +1,6 @@
 from sqlalchemy import Column, ForeignKey, Integer, String, Boolean, DateTime, JSON, Enum
 from sqlalchemy.orm import relationship
-from app.core.database import Base
+from app.core.db.database import Base
 from app.enums import ActivityStatus
 from app.utils.helpers import utcnow
 

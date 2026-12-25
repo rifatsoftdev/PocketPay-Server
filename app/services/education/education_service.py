@@ -4,6 +4,7 @@ from fastapi import BackgroundTasks, HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.logger import app_logger
 from app.enums import ActivityStatus, TransactionType
 from app.models import AccountTable, EducationInstituteTable
 from app.schema import (
@@ -53,6 +54,7 @@ class EducationService:
             )
         total = query.count()
         institutes = query.order_by(EducationInstituteTable.institute_name).offset((page - 1) * limit).limit(limit).all()
+        app_logger.debug("Education institute list retrieved: page=%s limit=%s total=%s", page, limit, total)
         return GlobalResponse(
             success=True,
             message="Education institutes fetched successfully",
@@ -67,12 +69,15 @@ class EducationService:
             self.db.add(institute)
             self.db.commit()
             self.db.refresh(institute)
+            app_logger.info("Education institute created: institute_id=%s", institute.institute_id)
             return GlobalResponse(success=True, message="Education institute created", data={"institute": self._serialize(institute)})
         except IntegrityError:
             self.db.rollback()
+            app_logger.warning("Education institute creation conflict: institute_code=%s", payload.institute_code)
             raise HTTPException(status_code=409, detail="Institute code already exists")
         except Exception:
             self.db.rollback()
+            app_logger.exception("Education institute creation failed")
             raise
 
     def update_institute(self, institute_id: int, payload: EducationInstituteUpdateRequest) -> GlobalResponse:
@@ -88,10 +93,16 @@ class EducationService:
         try:
             self.db.commit()
             self.db.refresh(institute)
+            app_logger.info("Education institute updated: institute_id=%s", institute_id)
             return GlobalResponse(success=True, message="Education institute updated", data={"institute": self._serialize(institute)})
         except IntegrityError:
             self.db.rollback()
+            app_logger.warning("Education institute update conflict: institute_id=%s", institute_id)
             raise HTTPException(status_code=409, detail="Institute code already exists")
+        except Exception:
+            self.db.rollback()
+            app_logger.exception("Education institute update failed: institute_id=%s", institute_id)
+            raise
 
     def set_institute_status(self, institute_id: int, payload: EducationInstituteStatusRequest) -> GlobalResponse:
         self._verify_admin()
@@ -99,6 +110,7 @@ class EducationService:
         institute.status = ActivityStatus.ACTIVE if payload.is_active else ActivityStatus.INACTIVE
         self.db.commit()
         self.db.refresh(institute)
+        app_logger.info("Education institute status changed: institute_id=%s active=%s", institute_id, payload.is_active)
         return GlobalResponse(
             success=True,
             message="Education institute activated" if payload.is_active else "Education institute deactivated",
@@ -146,6 +158,7 @@ class EducationService:
                     "academic_session": payload.academic_session,
                 },
             )
+            app_logger.info("Education fee payment completed: transaction_id=%s institute_id=%s", transaction.transaction_id, institute.institute_id)
             return GlobalResponse(
                 success=True,
                 message="Education fee paid successfully",
@@ -163,6 +176,10 @@ class EducationService:
         except HTTPException:
             self.db.rollback()
             raise
+        except Exception:
+            self.db.rollback()
+            app_logger.exception("Education fee payment failed: institute_id=%s", institute.institute_id)
+            raise
 
     def _verify_admin(self):
         return AdminVerificationService(db=self.db, request=self.request).verify_authorization()
@@ -173,4 +190,5 @@ class EducationService:
         ).first()
         if not institute:
             raise HTTPException(status_code=404, detail="Education institute not found")
+
         return institute

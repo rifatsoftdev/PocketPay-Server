@@ -86,6 +86,7 @@ class ENV:
     SERVER_VERSION: str = os.getenv("SERVER_VERSION")
     SERVER_DEBUG: bool = bool(os.getenv("SERVER_DEBUG"))
     ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS")
+    SERVER_LOG_DIR: str = os.getenv("SERVER_LOG_DIR", "")
     LOG_LEVEL: str = os.getenv("LOG_LEVEL")
 
     # Sendgrid Configuration

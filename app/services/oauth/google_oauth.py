@@ -7,13 +7,15 @@ from google.auth.transport import requests
 
 from app.models import AccountTable, SessionTable, UserProfileTable
 from app.enums import NotificationType
-from app.constants import ENV, String, AnsiColor
+from app.constants import ENV, String
+from app.core.logger import app_logger
 from app.schema import GoogleLoginRequest, GlobalResponse, LinkGoogleAccountRequest
 
 from app.services.notification.noticication_services import NotificationServices, NotificationData
 
 from app.services.auth.token_service import TokenService
 from app.services.auth.user_repository import UserRepository
+from app.services.auth.auth_settings import require_login_enabled, require_setting_enabled
 
 
 class GoogleOauth(UserRepository):
@@ -33,6 +35,14 @@ class GoogleOauth(UserRepository):
         payload: GoogleLoginRequest
     ) -> GlobalResponse:
         try:
+            require_login_enabled(self.db)
+            require_setting_enabled(
+                self.db,
+                "auth_settings",
+                "google_login_enabled",
+                "Google login is currently disabled",
+                default=False,
+            )
             token_id: str = payload.token_id
             device_uuid: str = payload.token_id
             device_name: str = payload.token_id
@@ -118,6 +128,7 @@ class GoogleOauth(UserRepository):
             )
             self.db.add(session)
             self.db.commit()
+            app_logger.info("Google login succeeded: account_id=%s", user.account_id)
             
             return GlobalResponse(
                 success=True,
@@ -137,11 +148,12 @@ class GoogleOauth(UserRepository):
 
         except ValueError:
             self.db.rollback()
+            app_logger.warning("Google login rejected: invalid identity token")
             raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Google login failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def link_google(
@@ -208,6 +220,7 @@ class GoogleOauth(UserRepository):
 
             db.commit()
             db.refresh(user)
+            app_logger.info("Google account linked: account_id=%s", user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -219,7 +232,7 @@ class GoogleOauth(UserRepository):
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Google account linking failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
 

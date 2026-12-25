@@ -1,7 +1,8 @@
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.constants import AnsiColor, String
+from app.constants import String
+from app.core.logger import app_logger
 from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
 from app.utils.helpers import utcnow
@@ -53,6 +54,7 @@ class OfferServices:
             self.db.add(offer)
             self.db.commit()
             self.db.refresh(offer)
+            app_logger.info("Offer created: offer_id=%s", offer.id)
 
             return GlobalResponse(
                 success=True,
@@ -67,7 +69,7 @@ class OfferServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
+            app_logger.exception("Offer creation failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def update_offer(self, payload: OfferUpdateRequest) -> GlobalResponse:
@@ -93,6 +95,7 @@ class OfferServices:
 
             self.db.commit()
             self.db.refresh(offer)
+            app_logger.info("Offer updated: offer_id=%s", offer.id)
 
             return GlobalResponse(
                 success=True,
@@ -107,7 +110,7 @@ class OfferServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
+            app_logger.exception("Offer update failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def delete_offer(self, offer_id) -> GlobalResponse:
@@ -123,6 +126,7 @@ class OfferServices:
 
             self.db.delete(offer)
             self.db.commit()
+            app_logger.info("Offer deleted: offer_id=%s", offer_id)
 
             return GlobalResponse(
                 success=True,
@@ -135,7 +139,7 @@ class OfferServices:
 
         except Exception as e:
             self.db.rollback()
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
+            app_logger.exception("Offer deletion failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def get_offer(self, offer_id) -> GlobalResponse:
@@ -147,6 +151,7 @@ class OfferServices:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Offer not found"
                 )
+            app_logger.debug("Offer retrieved: offer_id=%s", offer_id)
 
             return GlobalResponse(
                 success=True,
@@ -160,7 +165,7 @@ class OfferServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
+            app_logger.exception("Offer retrieval failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
 
     def list_offers(self, include_expired: bool) -> GlobalResponse:
@@ -172,6 +177,7 @@ class OfferServices:
                 query = query.filter(OfferTable.expires_at >= utcnow())
 
             offers = query.order_by(OfferTable.created_at.desc()).all()
+            app_logger.debug("Offer list retrieved: count=%s include_expired=%s", len(offers), include_expired)
 
             return GlobalResponse(
                 success=True,
@@ -185,5 +191,5 @@ class OfferServices:
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:    {e}")
+            app_logger.exception("Offer list retrieval failed")
             raise HTTPException(status_code=500, detail=String.SERVER_ERROR)

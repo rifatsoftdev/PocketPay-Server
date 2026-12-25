@@ -2,7 +2,9 @@ from fastapi import HTTPException, status, Request, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import List
 
-from app.constants import AnsiColor, String
+from app.core.logger import app_logger
+
+from app.constants import String
 from app.utils import Hashing, TimezoneHelpers
 from app.enums import KYCStatus
 from app.models import SettingsTable, SessionTable, KYCTable, AccountTable
@@ -145,14 +147,12 @@ class UserVerificationService():
                     break
 
             if not current_session:
-                # print(7)
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.SESSION_NOT_FOUND
                 )
             
             # if not current_session.is_login:
-            #     # print(9)
             #     raise HTTPException(
             #         status_code=status.HTTP_401_UNAUTHORIZED,
             #         detail=String.USER_NOT_LOGIN
@@ -161,14 +161,16 @@ class UserVerificationService():
             ip_address = self.request.client.host if self.request.client else None
             current_session.last_seen_at = TimezoneHelpers.utcnow()
             current_session.last_ip_address = ip_address
+            app_logger.debug("User authorization succeeded: account_id=%s", user.account_id)
             
             return user
 
-        except HTTPException:
+        except HTTPException as exc:
+            app_logger.warning("User authorization rejected: status=%s", exc.status_code)
             raise
 
-        except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+        except Exception:
+            app_logger.exception("Unexpected user authorization failure")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR

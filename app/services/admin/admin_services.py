@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_, func, desc
 
-from app.constants import AnsiColor, String, ENV
+from app.constants import String, ENV
 from app.enums import NotificationType
 from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, AdminTable, UserProfileTable
 from app.schema import GlobalResponse, CancelDeleteAccountRequest
@@ -18,7 +18,7 @@ from app.schema.auth_schemas import DeleteAccountRequest
 from admin.schema.admin_schema import *
 from app.services.auth.token_service import TokenService
 
-from app.core.logger import logger
+from app.core.logger import app_logger
 
 
 
@@ -132,6 +132,7 @@ class AdminManagementServices():
             admin.last_login_at = datetime.now(timezone.utc)
             admin.last_ip_address = ip
             self.db.commit()
+            app_logger.info("Admin login succeeded: admin_id=%s", admin.admin_id)
             
             response = JSONResponse(
                 content={
@@ -168,7 +169,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin login failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
@@ -199,6 +200,7 @@ class AdminManagementServices():
                 session.logout_at = datetime.now(timezone.utc)
                 session.is_login = False
                 self.db.commit()
+            app_logger.info("Admin logout completed: admin_id=%s", admin.admin_id)
 
             # 2️⃣ Response + cookie clear
             response = JSONResponse({
@@ -215,7 +217,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin logout failed")
             raise HTTPException(status_code=500, detail="Internal server error")
             
     def get_admin_profile(
@@ -251,7 +253,7 @@ class AdminManagementServices():
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {e}")
+            app_logger.exception("Admin profile retrieval failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def refresh_admin_token(
@@ -353,7 +355,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin token refresh failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def update_own_profile(
@@ -383,6 +385,7 @@ class AdminManagementServices():
             current_admin.updated_at = datetime.now(timezone.utc)
             self.db.commit()
             self.db.refresh(current_admin)
+            app_logger.info("Admin profile updated: admin_id=%s", current_admin.admin_id)
 
             return GlobalResponse(
                 success=True,
@@ -403,7 +406,7 @@ class AdminManagementServices():
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin profile update failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def create_admin(self, payload: AdminCreateRequest) -> GlobalResponse:
@@ -430,6 +433,7 @@ class AdminManagementServices():
             
             self.db.add(new_admin)
             self.db.commit()
+            app_logger.info("Admin account created: admin_id=%s role=%s", new_admin.admin_id, new_admin.role)
             self.db.refresh(new_admin)
             
             # Request info
@@ -464,7 +468,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin creation failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def list_admins(
@@ -498,6 +502,7 @@ class AdminManagementServices():
             # Apply pagination
             offset = (page - 1) * limit
             admins = query.order_by(desc(AdminTable.created_at)).offset(offset).limit(limit).all()
+            app_logger.debug("Admin list retrieved: page=%s limit=%s total=%s", page, limit, total)
             
             # Format response
             admin_list = []
@@ -529,7 +534,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin list query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def update_admin(self, admin_id: str, payload: AdminUpdateRequest) -> GlobalResponse:
@@ -562,6 +567,7 @@ class AdminManagementServices():
             admin.updated_at = datetime.now(timezone.utc)
             self.db.commit()
             self.db.refresh(admin)
+            app_logger.info("Admin account updated: admin_id=%s", admin.admin_id)
             
             return GlobalResponse(
                 success=True,
@@ -578,7 +584,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin update failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def reset_admin_password(self, payload: AdminPasswordUpdateRequest) -> GlobalResponse:
@@ -601,6 +607,7 @@ class AdminManagementServices():
             })
             
             self.db.commit()
+            app_logger.info("Admin password reset: admin_id=%s", admin.admin_id)
             
             return GlobalResponse(
                 success=True,
@@ -612,7 +619,7 @@ class AdminManagementServices():
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin password reset failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def delete_admin(self, admin_id: str)-> GlobalResponse:
@@ -648,6 +655,7 @@ class AdminManagementServices():
             })
             
             self.db.commit()
+            app_logger.info("Admin account deactivated: admin_id=%s", admin_id)
             
             return GlobalResponse(
                 success=True,
@@ -659,7 +667,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin deactivation failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def change_own_password(self, payload: AdminPasswordUpdateRequest) -> GlobalResponse:
@@ -682,6 +690,7 @@ class AdminManagementServices():
             })
             
             self.db.commit()
+            app_logger.info("Admin password changed: admin_id=%s", current_admin.admin_id)
             
             return GlobalResponse(
                 success=True,
@@ -693,7 +702,7 @@ class AdminManagementServices():
             raise
         
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin password change failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def get_user_details(self, user_id: str) -> GlobalResponse:
@@ -752,7 +761,7 @@ class AdminManagementServices():
             raise
 
         except Exception as e:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}: {e}")
+            app_logger.exception("Admin user detail query failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
 
