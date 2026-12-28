@@ -1,8 +1,11 @@
+# PocketPay-Server/app/websocket/dependencies.py
+
 from fastapi import WebSocket, WebSocketException, status
 
 from app.core.db.database import SessionLocal
 from app.models import AccountTable, AdminTable, SessionTable
 from app.services.auth.token_service import TokenService
+
 
 
 def _unauthorized(reason: str = "Invalid or expired access token") -> WebSocketException:

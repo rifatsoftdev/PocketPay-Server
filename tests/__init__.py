@@ -1,3 +1,4 @@
+# PocketPay-Server/tests/__init__.py
 
 # import pytest
 # from fastapi.testclient import TestClient

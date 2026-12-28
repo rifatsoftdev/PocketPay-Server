@@ -12,13 +12,9 @@ from app.models import AccountTable, CountryTable
 from app.schema import RegisterRequest, GlobalResponse, PhoneEmailVerificationRequest, RegistrationOTPResendRequest
 
 from app.services.wallet.wallet_service import WalletService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.auth_settings import require_registration_enabled
-
-from app.integrations.email import email_manager
-from app.templates.emails import AuthenticationEmail
-
 
 
 class RegistrationService(WalletService, UserRepository):
@@ -125,17 +121,17 @@ class RegistrationService(WalletService, UserRepository):
                 expire=300
             )
 
-            # Send the email OTP in the background.
-            email_data: dict = AuthenticationEmail.verification_otp(
-                name=payload.full_name,
-                otp=make_email_otp,
-                expires_in=5,
-            )
-            self.background_tasks.add_task(
-                email_manager.send_email,
-                payload.email_address,
-                email_data["title"],
-                email_data["body"]
+            NotificationServices(self.db, self.background_tasks).send_notification(
+                NotificationData(
+                    email_address=payload.email_address,
+                    notification_event=NotificationEvent.VERIFICATION_OTP,
+                    template_context={
+                        "name": payload.full_name,
+                        "otp": make_email_otp,
+                        "expires_in": 5,
+                    },
+                    send_email=True,
+                )
             )
             app_logger.info("Registration verification codes issued: registration_id=%s", registration_id)
 
@@ -211,16 +207,17 @@ class RegistrationService(WalletService, UserRepository):
                 value=otp,
                 expire=300,
             )
-            email_data = AuthenticationEmail.verification_otp(
-                name=registration_data.get("full_name", "User"),
-                otp=otp,
-                expires_in=5,
-            )
-            self.background_tasks.add_task(
-                email_manager.send_email,
-                registration_data["email_address"],
-                email_data["title"],
-                email_data["body"],
+            NotificationServices(self.db, self.background_tasks).send_notification(
+                NotificationData(
+                    email_address=registration_data["email_address"],
+                    notification_event=NotificationEvent.VERIFICATION_OTP,
+                    template_context={
+                        "name": registration_data.get("full_name", "User"),
+                        "otp": otp,
+                        "expires_in": 5,
+                    },
+                    send_email=True,
+                )
             )
             app_logger.info("Registration email verification code resent: registration_id=%s", payload.registration_id)
 
@@ -319,6 +316,8 @@ class RegistrationService(WalletService, UserRepository):
                     template="auth.welcome",
                     context={"name": registration_data.get("full_name")},
                     noty_type=NotificationType.SUCCESS,
+                    email=True,
+                    push=True,
                 )
             )
             self.db.commit()

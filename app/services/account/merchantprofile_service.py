@@ -25,7 +25,7 @@ class MerchantProfileService:
         }
 
     def create_profile(self, payload: MerchantProfileCreateRequest) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         if self.db.query(MerchantProfileTable).filter_by(account_id=user.account_id).first():
             raise HTTPException(status_code=409, detail="Merchant profile already exists for this account")
         profile = MerchantProfileTable(account_id=user.account_id, **payload.model_dump())
@@ -45,7 +45,7 @@ class MerchantProfileService:
             raise
 
     def get_profile(self) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         profile = self.db.query(MerchantProfileTable).filter_by(account_id=user.account_id).first()
         if not profile:
             raise HTTPException(status_code=404, detail="Merchant profile not found")
@@ -53,7 +53,7 @@ class MerchantProfileService:
         return GlobalResponse(success=True, message="Merchant profile fetched", data={"profile": self._serialize(profile)})
 
     def update_profile(self, payload: MerchantProfileUpdateRequest) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         profile = self.db.query(MerchantProfileTable).filter_by(account_id=user.account_id).first()
         if not profile:
             raise HTTPException(status_code=404, detail="Merchant profile not found")

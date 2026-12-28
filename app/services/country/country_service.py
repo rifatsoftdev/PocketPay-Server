@@ -12,7 +12,7 @@ from app.utils import Generators, Hashing
 
 from app.services.auth.user_verification import UserVerificationService
 
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 class CountryService(TokenGenerators):

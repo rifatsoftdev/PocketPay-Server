@@ -1,9 +1,9 @@
-from datetime import datetime, timezone
+# PocketPay-Server/app/utils/helpers.py
+
 import pytz
 
+from datetime import datetime, timezone
 
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 class TimezoneHelpers:

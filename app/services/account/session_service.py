@@ -1,16 +1,10 @@
-
-from datetime import timedelta
-
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 from typing import List
 
 from app.core.logger import app_logger
-from app.core.redis.redis_manager import redis_manager
 
-from app.constants import String, ENV
-from app.enums import NotificationType, OTPMethod, OTPPurpose
+from app.constants import String
 from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable
 from app.schema import (
     GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
@@ -18,13 +12,11 @@ from app.schema import (
     ChangePhoneRequest
 )
 from app.utils import Hashing, Generators, TimezoneHelpers, Validator
-from app.integrations.email import email_manager
-from app.templates.emails import AuthenticationEmail
 
 from app.services.auth.otp_service import OTPService
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 class SessionServices(OTPService, UserRepository):
@@ -61,7 +53,7 @@ class SessionServices(OTPService, UserRepository):
                 success=True,
                 message="All transactions fetched successfully",
                 data={
-                    "session": sessions
+                    "session": sessions[::-1]
                 }
             )
         

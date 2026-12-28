@@ -10,6 +10,7 @@ from app.schema import OTPRequest, GlobalResponse, VerifyOTPRequest
 from app.utils import Generators, Hashing, Helpers, TwoFactorAuth
 from app.core.redis.redis_manager import redis_manager
 from app.services.auth.auth_settings import require_login_enabled
+from app.services.notification.notification_services import NotificationData, NotificationServices, NotificationEvent
 import uuid
 
 
@@ -134,22 +135,27 @@ class OTPService():
             self.db.add(otp_record)
 
             # send OTP on user
-            status = False
+            notification_options = {
+                "account_id": user.account_id,
+                "notification_event": NotificationEvent.VERIFICATION_OTP,
+                "template_context": {
+                    "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
+                    "otp": make_otp,
+                    "expires_in": 5,
+                },
+            }
             if method == OTPMethod.EMAIL.value:
-                self.background_tasks.add_task("send_otp_email", delever_to, make_otp)
-                status = True
+                notification_options["email_address"] = delever_to
+                notification_options["send_email"] = True
             elif method == OTPMethod.SMS.value:
-                status = True
-                # otp_manager = SMSSent()
+                notification_options["phone_number"] = delever_to
+                notification_options["send_sms"] = True
 
-                # status = otp_manager.send_sms(
-                #     to_phone=delever_to,
-                #     title="",
-                #     body=f"Your OTP code is {make_otp}. Please use this code to complete your verification."
-                # )
-
-            # check otp send status
-            if not status:
+            queued = NotificationServices(
+                self.db,
+                self.background_tasks,
+            ).send_notification(NotificationData(**notification_options))
+            if not queued:
                 raise HTTPException(status_code=500, detail="Failed to send OTP")
 
             self.db.commit()

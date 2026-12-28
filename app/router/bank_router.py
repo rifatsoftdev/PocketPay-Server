@@ -6,7 +6,7 @@ from app.constants import String, AnsiColor, ENV
 from app.core.db.database import get_db
 
 from app.schema.bank_schema import BankListOutResponse, PocketToBankRequest, BankToPocketRequest
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.services import BankServises
 
 

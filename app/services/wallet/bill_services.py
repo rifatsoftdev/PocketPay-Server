@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import BackgroundTasks, HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from decimal import Decimal
 
@@ -8,12 +8,11 @@ from app.constants import AnsiColor, String
 from app.enums import ActivityStatus, BillCategory, NotificationType, TransactionType
 from app.models import BillProviderProfileTable, TransactionTable, AccountTable
 from app.schema import (
-    PayBillRequest,
-    BillTransactionDetailsRequest, 
+    PayBillRequest, BillTransactionDetailsRequest, 
     BillProviderCreateRequest, GlobalResponse
 )
 from app.services.transaction.transaction_service import TransactionService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.services.auth.user_verification import UserVerificationService
 
 
@@ -183,28 +182,29 @@ class BillServices:
 
     def pay_bill(
         self,
-        request: PayBillRequest
+        payload: PayBillRequest
     ) -> GlobalResponse:
         try:
-            user: AccountTable = UserVerificationService(
-                db=self.db, request=self.request
-            ).verify_authorization(
-                advance_check=True,
-                user_password=request.user_password,
-            )
-            amount = Decimal(str(request.amount))
-            reference = request.reference
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+
+            amount = Decimal(str(payload.amount))
+            reference = payload.reference if payload.reference else "N/A"
 
             if amount <= 0:
                 raise HTTPException(status_code=400, detail="Amount must be greater than zero")
 
             try:
-                category = BillCategory(str(request.category).lower())
+                category = BillCategory(str(payload.category).lower())
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid bill category")
 
             provider = self.db.query(BillProviderProfileTable).filter(
-                BillProviderProfileTable.account_id == request.company_id,
+                BillProviderProfileTable.account_id == payload.company_id,
                 BillProviderProfileTable.category == category,
                 BillProviderProfileTable.status == ActivityStatus.ACTIVE
             ).first()
@@ -215,10 +215,17 @@ class BillServices:
             provider_data = provider.meta_data or {}
             minimum = provider_data.get("min_amount")
             maximum = provider_data.get("max_amount")
+
             if minimum is not None and amount < Decimal(str(minimum)):
-                raise HTTPException(status_code=400, detail=f"Minimum bill amount is {minimum}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Minimum bill amount is {minimum}"
+                )
             if maximum is not None and amount > Decimal(str(maximum)):
-                raise HTTPException(status_code=400, detail=f"Maximum bill amount is {maximum}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Maximum bill amount is {maximum}"
+                )
 
             transaction = TransactionService(
                 db=self.db,
@@ -226,9 +233,10 @@ class BillServices:
                 request=self.request,
             ).process_external_transaction(
                 sender_account=user,
+                sender_password=payload.user_password,
                 amount=amount,
                 tnx_type=TransactionType.BILL_PAYMENT,
-                receiver_account=request.bill_account,
+                receiver_account=payload.bill_account,
                 reference=reference,
                 account_id=provider.account_id,
                 account_name=provider.company_name,

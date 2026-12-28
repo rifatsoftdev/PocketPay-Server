@@ -1,9 +1,10 @@
+# PocketPay-Server/app/websocket/connection.py
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from fastapi import WebSocket
 from typing import Any
 
-from fastapi import WebSocket
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Connection:
         try:
             await self.websocket.send_json(message)
             return True
+        
         except Exception:
             return False
 
@@ -30,3 +32,5 @@ class Connection:
             await self.websocket.close(code=code)
         except Exception:
             pass
+
+

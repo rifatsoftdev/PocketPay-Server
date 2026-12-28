@@ -11,7 +11,7 @@ from app.constants import ENV, String
 from app.core.logger import app_logger
 from app.schema import GoogleLoginRequest, GlobalResponse, LinkGoogleAccountRequest
 
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 from app.services.auth.token_service import TokenService
 from app.services.auth.user_repository import UserRepository

@@ -1,14 +1,13 @@
-import uuid
+# PocketPay-Server/app/utils/generators.py
+
 import random
 import secrets
 import string
+import uuid
+
 from datetime import datetime
 
-"""
-USER
-TNXR
-BANK
-"""
+
 
 class Generators:
 
@@ -53,6 +52,26 @@ class Generators:
 
     @staticmethod
     def generate_registration_id() -> str:
+        return str(uuid.uuid4())
+
+    @staticmethod
+    def generate_biller_id() -> str:
+        return str(uuid.uuid4())
+
+    @staticmethod
+    def generate_agent_id() -> str:
+        return str(uuid.uuid4())
+
+    @staticmethod
+    def generate_merchant_id() -> str:
+        return str(uuid.uuid4())
+
+    @staticmethod
+    def generate_notification_id() -> str:
+        return str(uuid.uuid4())
+
+    @staticmethod
+    def generate_token_id() -> str:
         return str(uuid.uuid4())
 
 

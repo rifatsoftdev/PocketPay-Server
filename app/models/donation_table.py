@@ -1,11 +1,11 @@
+# PocketPay-Server/app/models/donation_table.py
 
 from sqlalchemy import Column, Integer, String, JSON, DateTime, Boolean, ForeignKey, Enum, Numeric
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
 from app.enums import ActivityStatus
-from app.utils.helpers import utcnow
-
+from app.utils import TimezoneHelpers
 
 
 
@@ -30,8 +30,8 @@ class DonationTable(Base):
         nullable=False
     )
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # transactions = relationship("TransactionTable", back_populates="bill_provider")
 

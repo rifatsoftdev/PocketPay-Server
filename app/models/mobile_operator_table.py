@@ -1,10 +1,11 @@
+# PocketPay-Server/app/models/mobile_operator_table.py
+
 from sqlalchemy import Column, Integer, String, Enum, ForeignKey, DateTime, JSON
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
 from app.enums import ActivityStatus
-from app.utils.helpers import utcnow
-
+from app.utils import TimezoneHelpers
 
 
 
@@ -28,7 +29,7 @@ class MobileOperatorTable(Base):
 
     meta_data = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow, onupdate=TimezoneHelpers.utcnow)
     
     country = relationship("CountryTable", backref="operators")

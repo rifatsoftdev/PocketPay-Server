@@ -1,8 +1,10 @@
+# PocketPay-Server/app/integrations/email/resend_email.py
 
 import resend
 
 from app.constants import ENV, AnsiColor
 from app.core.logger import app_logger
+
 
 
 class ResendEmail:

@@ -14,16 +14,12 @@ from app.schema import (
     GlobalResponse, LoginRequest, LoginVerificationRequest, LoginOTPResendRequest
 )
 from app.utils import Hashing, Helpers, Generators, TimezoneHelpers
-from app.integrations.email import email_manager
-
 from app.core.redis.redis_manager import redis_manager
 from app.services.auth.otp_service import OTPService
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
 from app.services.auth.auth_settings import require_login_enabled
-from app.services.notification.noticication_services import NotificationData, NotificationServices
-
-from app.templates.emails import AuthenticationEmail
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 
@@ -43,7 +39,7 @@ class LoginServices(OTPService, UserRepository):
         UserRepository.__init__(self, db)
 
     async def login(
-        self, 
+        self,
         payload: LoginRequest
     ) -> GlobalResponse:
         """
@@ -69,7 +65,7 @@ class LoginServices(OTPService, UserRepository):
                 phone_number=phone_number,
                 country_code=country_code
             )
-            
+
             # user not found on database
             if not user:
                 raise HTTPException(
@@ -129,17 +125,26 @@ class LoginServices(OTPService, UserRepository):
             # Send the email OTP in the background.
             user_profile: UserProfileTable = user.user_profile
 
-            email_data: dict = AuthenticationEmail.verification_otp(
-                name=user_profile.full_name,
-                otp=otp,
-                expires_in=5,
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    notification_event=NotificationEvent.VERIFICATION_OTP,
+                    template_context={
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
+                        "otp": otp,
+                        "expires_in": 5
+                    },
+                    notification_type=NotificationType.ALERT,
+                    send_email=True,
+                    send_push=True,
+                )
             )
-            self.background_tasks.add_task(
-                email_manager.send_email,
-                user.email_address,
-                email_data["title"],
-                email_data["body"]
-            )
+            self.db.commit()
+
             app_logger.info("Login verification requested: account_id=%s", user.account_id)
 
             return GlobalResponse(
@@ -155,7 +160,7 @@ class LoginServices(OTPService, UserRepository):
                     "device_uuid": device_uuid,
                 },
                 next_step= {
-                    "api": "auth/login-verification", 
+                    "api": "auth/login-verification",
                     "methode": "POST",
                     "payload": {
                         "otp_token": "str",
@@ -164,10 +169,10 @@ class LoginServices(OTPService, UserRepository):
                     }
                 }
             )
-        
+
         except HTTPException:
             raise
-        
+
         except Exception as e:
             self.db.rollback()
             app_logger.exception("Login request failed")
@@ -189,7 +194,7 @@ class LoginServices(OTPService, UserRepository):
             platform: str = self.request.headers.get("X-Platform")
 
             tokenService = TokenService()
-            
+
             token_data: dict = tokenService.decode_token(payload.otp_token)
 
             if not token_data or token_data.get("type") != "otp_verification":
@@ -203,7 +208,7 @@ class LoginServices(OTPService, UserRepository):
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid OTP purpose"
                 )
-            
+
             if token_data.get("channel") != OTPMethod.EMAIL.value:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -229,7 +234,7 @@ class LoginServices(OTPService, UserRepository):
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.SETTINGS_NOT_FOUND
                 )
-            
+
             if settings.account_locked:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -244,7 +249,7 @@ class LoginServices(OTPService, UserRepository):
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.TIME_LIMET_EXPAIRE
                 )
-            
+
             if payload.otp != otp_hash:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -252,8 +257,8 @@ class LoginServices(OTPService, UserRepository):
                 )
 
             ip_address = self.request.client.host if self.request.client else None
-            session_id = str(uuid.uuid4())
-            token_id = str(uuid.uuid4())
+            session_id = Generators.generate_session_id()
+            token_id = Generators.generate_token_id()
 
             access_token: str = tokenService.create_access_token(
                 account_id=account_id,
@@ -270,7 +275,7 @@ class LoginServices(OTPService, UserRepository):
             # Logout other session
             sessions: List[SessionTable] = user.sessions
             session: SessionTable
-            
+
             for session in sessions:
                 session.is_login = False
                 session.fcm_token = None
@@ -292,15 +297,22 @@ class LoginServices(OTPService, UserRepository):
                 otp_verified=True
             )
             self.db.add(session)
-            NotificationServices(self.db, self.background_tasks).send_notification(
+
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
                 NotificationData(
-                    user_id=user.account_id,
-                    template="auth.login.alert",
-                    context={
-                        "name": user.user_profile.full_name if user.user_profile else "",
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    notification_event=NotificationEvent.NEW_LOGIN_DETECTED,
+                    template_context={
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
                         "ip_address": ip_address,
                     },
-                    noty_type=NotificationType.ALERT,
+                    notification_type=NotificationType.ALERT,
+                    send_email=True,
+                    send_push=True,
                 )
             )
             self.db.commit()
@@ -359,24 +371,34 @@ class LoginServices(OTPService, UserRepository):
             if not user.email_address:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email address is required for login verification")
 
-            otp = Generators.generate_otp()
+            otp: str = Generators.generate_otp()
             await redis_manager.set(
                 key=f"login_otp:{user.email_address}",
                 value=otp,
                 expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
             )
             profile: UserProfileTable = user.user_profile
-            email_data = AuthenticationEmail.verification_otp(
-                name=profile.full_name if profile else "User",
-                otp=otp,
-                expires_in=5,
+
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    notification_event=NotificationEvent.VERIFICATION_OTP,
+                    template_context={
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
+                        "otp": otp,
+                        "expires_in": 5
+                    },
+                    notification_type=NotificationType.ALERT,
+                    send_email=True,
+                    send_push=True,
+                )
             )
-            self.background_tasks.add_task(
-                email_manager.send_email,
-                user.email_address,
-                email_data["title"],
-                email_data["body"],
-            )
+            self.db.commit()
+
             app_logger.info("Login verification code resent: account_id=%s", user.account_id)
 
             return GlobalResponse(
@@ -384,7 +406,7 @@ class LoginServices(OTPService, UserRepository):
                 message="A new login verification code has been sent to your email.",
                 data={"email_address": user.email_address, "purpose": OTPPurpose.LOGIN.value, "method": OTPMethod.EMAIL.value},
             )
-        
+
         except HTTPException:
             raise
 

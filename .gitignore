@@ -63,3 +63,6 @@ app/config/
 prod-ca-2021.crt
 data/pocketpay.json
 alembic.ini
+
+# Firebase Credentials
+credentials/

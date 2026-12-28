@@ -1,6 +1,3 @@
-import uuid
-import traceback
-
 from fastapi import HTTPException, Request, BackgroundTasks, status
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -8,19 +5,18 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.logger import app_logger
 
-from app.constants import String, AnsiColor, ENV
+from app.constants import String
 from app.enums import NotificationType
 from app.schema import ForgetPasswordRequest, GlobalResponse, ResetPasswordRequest, ChangePasswordRequest
 from app.models import AccountTable, ResetPasswordTable
 
 from app.services.auth.token_service import TokenService
-from app.utils import Hashing
-from app.integrations.email import email_manager
-from app.templates.emails import AuthenticationEmail
+from app.utils import Hashing, Generators
 
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.auth_settings import require_password_reset_enabled
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 templates = Jinja2Templates(directory="templates")
@@ -74,7 +70,7 @@ class PasswordService(UserRepository):
             tokenService = TokenService()
 
             otp_token: str = tokenService.create_password_reset_token(
-                token_id=str(uuid.uuid4()),
+                token_id=Generators.generate_token_id(),
                 account_id=user.account_id
             )
 
@@ -103,29 +99,30 @@ class PasswordService(UserRepository):
                 self.db.flush()
             
             # send email
-            self.background_tasks.add_task(
-                email_manager.send_email,
-                email_address,
-                    AuthenticationEmail.password_reset(
-                    user.user_profile.full_name if user.user_profile else "PocketPay user",
-                    f"{str(self.request.base_url).rstrip('/')}/auth/forget-password/{otp_token}"
-                )["title"],
-
-                AuthenticationEmail.password_reset(
-                    user.user_profile.full_name if user.user_profile else "PocketPay user",
-                    f"{str(self.request.base_url).rstrip('/')}/auth/forget-password/{otp_token}"
-                )["body"]
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    notification_event=NotificationEvent.PASSWORD_RESET,
+                    template_context={
+                        "name": user.user_profile.full_name,
+                        "reset_url": f"{str(self.request.base_url).rstrip('/')}/auth/forget-password/{otp_token}",
+                    },
+                    send_email=True,
+                )
             )
             
             # user Notification
-            # real time notification
             notificationServices = NotificationServices(
                 db=self.db,
                 background_tasks=self.background_tasks
             )
 
             notificationServices.send_notification(
-                data=NotificationData(
+                notification_data=NotificationData(
                     user_id=user.account_id,
                     template="auth.password.reset.request",
                     context={
@@ -259,27 +256,30 @@ class PasswordService(UserRepository):
             user.password_hash = Hashing.create_hash(new_password)
 
             # user Notification
-            # real time notification
             notificationServices = NotificationServices(
                 db=self.db,
                 background_tasks=self.background_tasks
             )
 
-            notificationServices.send_notification(
-                data=NotificationData(
-                    user_id=user.account_id,
-                    template="auth.password.reset.success",
-                    context={
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    notification_event=NotificationEvent.Pass,
+                    template_context={
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
                         "ip": ip,
                     },
-                    noty_type=NotificationType.ALERT,
-                    push=True,
-                    sms=False,
-                    email=False
+                    notification_type=NotificationType.ALERT,
+                    send_email=True,
+                    send_push=True,
                 )
             )
-
             self.db.commit()
+           
             self.db.refresh(user)
             self.db.refresh(rst_password)
             app_logger.info("Password reset completed: account_id=%s", user.account_id)
@@ -308,7 +308,14 @@ class PasswordService(UserRepository):
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
             platform: str = self.request.headers.get("X-Platform")
-            user: AccountTable = self.request.state.user
+            authenticated_user: AccountTable = self.request.state.user
+            user: AccountTable = (
+                self.db.query(AccountTable)
+                .filter(AccountTable.account_id == authenticated_user.account_id)
+                .first()
+            )
+            if user is None:
+                raise HTTPException(status_code=404, detail="User not found")
             user_password: str = payload.user_password
             new_password: str = payload.new_password
 
@@ -324,13 +331,11 @@ class PasswordService(UserRepository):
             ip: str = self.request.client.host
 
             # real time notification
-            notificationServices = NotificationServices(
+            NotificationServices(
                 db=self.db,
                 background_tasks=self.background_tasks
-            )
-            
-            notificationServices.send_notification(
-                data=NotificationData(
+            ).send_notification(
+                notification_data=NotificationData(
                     user_id=user.account_id,
                     template="auth.password.changed",
                     context={
@@ -364,5 +369,4 @@ class PasswordService(UserRepository):
                 detail=String.SERVER_ERROR
             )
     
-
 

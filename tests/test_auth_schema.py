@@ -1,5 +1,7 @@
+# PocketPay-Server/tests/test_auth_schema.py
 
 import pytest
+
 from pydantic import ValidationError
 
 from app.schema import RegisterRequest

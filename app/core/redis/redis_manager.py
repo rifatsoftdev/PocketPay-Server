@@ -1,9 +1,11 @@
-# PocketPay-Server/app/services/redis_manager.py
+# PocketPay-Server/app/core/redis/redis_manager.py
 
 import json
+
 from typing import Any, Optional
 
 from app.core.redis.config import redis_client
+
 
 
 class RedisManager:

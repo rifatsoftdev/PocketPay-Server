@@ -1,3 +1,6 @@
+# PocketPay-Server/tests/test_other_api.py
+
+
 def test_get_countries_returns_successful_response(client):
     response = client.get("/country/counties")
 

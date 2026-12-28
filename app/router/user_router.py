@@ -6,7 +6,7 @@ from datetime import date
 from app.core.db.database import get_db
 
 from app.constants import AnsiColor, String
-from app.schema import GlobalResponse
+from app.schema import GlobalResponse, SettingsUserUpdateRequest
 from app.services import UserServices
 
 from app.utils.cloudinary_storage import CloudinaryStorage
@@ -37,6 +37,21 @@ async def get_profile(
     )
 
     return userServices.get_profile()
+
+
+@user_router.patch("/settings", response_model=GlobalResponse)
+async def update_user_settings(
+    payload: SettingsUserUpdateRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    userServices = UserServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+    )
+    return userServices.update_settings(payload)
     
 
 
@@ -68,18 +83,10 @@ async def update_profile(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 
-    user_id: str = Form(...),
-    access_token: str = Form(...),
-    device_id: str = Form(...),
-    device_uuid: str = Form(...),
-
     full_name: Optional[str] = Form(None),
     gender: Optional[str] = Form(None),
     date_of_birth: Optional[date] = Form(None),
-    profile_photo: Optional[UploadFile] = File(None),
-    avatar: Optional[UploadFile] = File(None),
-    photo: Optional[UploadFile] = File(None),
-    file: Optional[UploadFile] = File(None),
+    address: Optional[str] = Form(None),
     profile_picture: Optional[UploadFile] = File(None)
 ):
     userServices = UserServices(
@@ -89,15 +96,11 @@ async def update_profile(
     )
 
     return userServices.update_profile(
-        user_id=user_id,
-        access_token=access_token,
-        device_id=device_id,
-        device_uuid=device_uuid,
-
         full_name=full_name,
+        profile_picture=profile_picture,
         gender=gender,
         date_of_birth=date_of_birth,
-        profile_photo=profile_photo or avatar or photo or file or profile_picture
+        address=address
     )
 
 

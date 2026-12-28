@@ -1,8 +1,10 @@
-# from app.models.admin_session_table import AdminSessionTable
+# PocketPay-Server/app/models/__init__.py
+
 from app.models.admin_table import AdminTable
-from app.models.configurations_table import AppConfigTable
+from app.models.backup_twofactor_table import BackupTwoFactorTable
 from app.models.bank_table import BankTable
 from app.models.cloudinary_history_table import CloudinaryHistory
+from app.models.configurations_table import AppConfigTable
 from app.models.country_table import CountryTable
 from app.models.delete_user_table import DeletedUserTable
 from app.models.dev_table import DevTable
@@ -16,7 +18,6 @@ from app.models.sessions_table import SessionTable
 from app.models.settings_table import SettingsTable
 from app.models.transaction_fee_table import TransactionFeeTable
 from app.models.transaction_table import TransactionTable
-from app.models.backup_twofactor_table import BackupTwoFactorTable
 from app.models.user_kyc_table import KYCTable
 from app.models.user_table import AccountTable, UserProfileTable, AgentProfileTable, MerchantProfileTable, BillProviderProfileTable
 from app.models.wallet_table import WalletTable

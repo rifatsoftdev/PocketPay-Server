@@ -1,9 +1,11 @@
+# PocketPay-Server/app/models/bank_table.py
+
 from sqlalchemy import Column, Integer, String, JSON, DateTime, Boolean, ForeignKey, Enum, Numeric
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
 from app.enums import BillCategory, ActivityStatus
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
 
 
 
@@ -31,6 +33,6 @@ class BankTable(Base):
 
     status = Column(Enum(ActivityStatus), default=ActivityStatus.PENDING, nullable=False)
     
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 

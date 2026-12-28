@@ -1,8 +1,11 @@
+# /PocketPay-Server/app/core/db/database.py
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import sessionmaker
 
 from app.constants import ENV
+
 
 
 DATABASE_URL = ENV.DATABASE_URL

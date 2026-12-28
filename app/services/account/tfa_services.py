@@ -34,8 +34,7 @@ class TFAServices(TokenGenerators):
 
     def __has_enabled_method(self, user_id: str) -> bool:
         return self.db.query(BackupTwoFactorTable).filter(
-            BackupTwoFactorTable.user_id == user_id,
-            BackupTwoFactorTable.is_enabled == True
+            BackupTwoFactorTable.account_id == user_id,
         ).first() is not None
 
     def __upsert_method(
@@ -56,10 +55,7 @@ class TFAServices(TokenGenerators):
             self.db.flush()
 
         should_be_primary = is_enabled and not self.__has_enabled_method(user_id)
-        method.is_enabled = is_enabled
-        method.delivery_address = delivery_address
         method.secret_key = secret_key
-        method.is_primary = should_be_primary
         return method
 
 

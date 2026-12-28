@@ -1,4 +1,7 @@
+# PocketPay-Server/app/enums/kyc_enum.py
+
 from enum import Enum as PyEnum
+
 
 
 class DocumentType(str, PyEnum):

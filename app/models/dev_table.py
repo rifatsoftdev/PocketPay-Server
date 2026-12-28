@@ -1,9 +1,12 @@
+# PocketPay-Server/app/models/dev_table.py
+
 from sqlalchemy import Column, String, DateTime, Boolean, ForeignKey, Integer
 from sqlalchemy.orm import relationship
 from datetime import timedelta
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class DevTable(Base):
@@ -26,11 +29,11 @@ class DevTable(Base):
     status = Column(Boolean, default=False, nullable=False)
 
     # Timestamps
-    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow, nullable=False)
 
     expires_at = Column(
         DateTime(timezone=True),
-        default=lambda: utcnow() + timedelta(days=90),
+        default=lambda: TimezoneHelpers.utcnow() + timedelta(days=90),
         nullable=False
     )
 

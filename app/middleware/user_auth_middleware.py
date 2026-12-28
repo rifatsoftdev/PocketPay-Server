@@ -1,11 +1,14 @@
+# PocketPay-Server/app/middleware/user_auth_middleware.py
+
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.db.database import SessionLocal
 from app.constants import AnsiColor, String
-from app.models import AccountTable
+from app.models import AccountTable, SessionTable
 from app.services.auth.user_verification import UserVerificationService
+
 
 
 class UserAuthMiddleware(BaseHTTPMiddleware):
@@ -29,12 +32,16 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
 
         db = SessionLocal()
         try:
-            user: AccountTable = UserVerificationService(
+            user: AccountTable
+            session: SessionTable
+
+            user, session = UserVerificationService(
                 db=db,
                 request=request
             ).verify_authorization()
 
             request.state.user = user
+            request.state.session = session
 
             return await call_next(request)
 

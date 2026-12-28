@@ -19,7 +19,7 @@ from admin.schema.admin_schema import *
 
 from app.models.admin_table import AdminRole
 from app.services.auth.user_verification import UserVerificationService
-from app.services.notification.noticication_services import NotificationData, NotificationServices
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.schema.auth_schemas import DeleteAccountRequest
 from app.services.auth.user_verification import UserVerificationService
 from app.models import AccountTable, UserProfileTable, DeletedUserTable

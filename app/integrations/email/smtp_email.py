@@ -1,7 +1,10 @@
+# PocketPay-Server/app/integrations/email/smtp_email.py
+
 import smtplib
+
 from email.mime.text import MIMEText
 
-from app.constants import AnsiColor, ENV
+from app.constants import ENV
 from app.core.logger import app_logger
 
 
@@ -31,6 +34,7 @@ class SMTPEmail:
                 server.sendmail(self.__SMTP_EMAIL_ADDRESS, to_email, msg.as_string())
 
             app_logger.info(f"Email sent successfully to {to_email}.")
+            
             return True
         
         except Exception as e:

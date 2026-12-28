@@ -1,18 +1,16 @@
+# PocketPay-Server/app/templates/emails/wallet.py
 
 from app.templates.emails.base import (
-    email_response,
-    content_wrapper,
-    heading,
-    paragraph,
-    info_box,
-    small_note,
+    email_response, content_wrapper, heading,
+    paragraph, info_box, small_note,
 )
 
 
-class WalletEmail:
+
+class WalletEmailTemplates:
 
     @staticmethod
-    def created(name: str, currency: str, wallet_id: str):
+    def wallet_created(name: str, currency: str, wallet_id: str):
         content = (
             heading("Wallet Created Successfully")
             + paragraph(f"Hello, {name}. Your PocketPay wallet has been created.")
@@ -29,7 +27,7 @@ class WalletEmail:
         )
 
     @staticmethod
-    def activated(name: str, wallet_id: str):
+    def wallet_activated(name: str, wallet_id: str):
         content = (
             heading("Wallet Activated")
             + paragraph(
@@ -47,7 +45,7 @@ class WalletEmail:
         )
 
     @staticmethod
-    def suspended(name: str, wallet_id: str, reason: str):
+    def wallet_suspended(name: str, wallet_id: str, reason: str):
         content = (
             heading("Wallet Suspended")
             + paragraph(
@@ -69,7 +67,7 @@ class WalletEmail:
         )
 
     @staticmethod
-    def reactivated(name: str, wallet_id: str):
+    def wallet_reactivated(name: str, wallet_id: str):
         content = (
             heading("Wallet Reactivated")
             + paragraph(
@@ -87,7 +85,7 @@ class WalletEmail:
         )
 
     @staticmethod
-    def low_balance(
+    def wallet_low_balance(
         name: str,
         balance: str,
         currency: str,

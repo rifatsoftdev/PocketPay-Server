@@ -1,3 +1,6 @@
+# PocketPay-Server/app/constants/string.py
+
+
 
 class String:
     SMS_URL = "http://10.239.102.32:8000/send"

@@ -1,8 +1,10 @@
+# PocketPay-Server/app/templates/sms/transaction.py
 
 from app.templates.sms.base import sms_response, sms_brand
 
 
-class TransactionSMS:
+
+class TransactionSMSTemplates:
 
     @staticmethod
     def money_sent(amount: str, currency: str, recipient: str, txn_id: str):
@@ -73,3 +75,4 @@ class TransactionSMS:
                 "Contact support if needed."
             )
         )
+

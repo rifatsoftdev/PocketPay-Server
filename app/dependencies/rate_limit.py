@@ -1,12 +1,10 @@
+# PocketPay-Server/app/dependencies/rate_limit.py
 
 from fastapi import Request, Depends, HTTPException
 
 from app.core.rate_limit import (
-    RateLimiter,
-    RateLimitPolicy,
-    RateLimitIdentifier,
-    RateLimitExceeded,
-    RateLimitBackendError
+    RateLimiter, RateLimitPolicy, RateLimitIdentifier,
+    RateLimitExceeded, RateLimitBackendError
 )
 
 

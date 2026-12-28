@@ -33,7 +33,7 @@ from app.schema.offer_schema import OfferCreateRequest, OfferUpdateRequest
 from app.schema.qr_schema import *
 from app.schema.recharge_schemas import *
 from app.schema.session_schema import SessionUserResponse
-from app.schema.settings_schema import SettingsUserResponse
+from app.schema.settings_schema import SettingsUserResponse, SettingsUserUpdateRequest
 from app.schema.tfa_schema import (
     TOTPSetupRequest, TOTPConfirmRequest, TOTPAuthDisableRequest, EmailTFADisableRequest,
     SMSTFASetupRequest, SMSTFAConfirmRequest, SMSTFADisableRequest, EmailTFAConfirmRequest

@@ -1,28 +1,13 @@
-import os, dotenv
+# PocketPay-Server/app/constants/env.py
+
+import dotenv
+import os
+
 from decimal import Decimal
 
+
+
 dotenv.load_dotenv()
-
-
-# from pathlib import Path
-# from dotenv import dotenv_values
-
-# CONFIG_DIR = Path(__file__).parent / "config"
-
-# config_files = [
-#     "app.env",
-#     "database.env",
-#     "security.env",
-#     "email.env",
-#     "redis.env",
-# ]
-
-# settings = {}
-
-# for file in config_files:
-#     settings.update(
-#         dotenv_values(CONFIG_DIR / file)
-#     )
 
 
 class ENV:
@@ -47,11 +32,12 @@ class ENV:
     DEFAULT_USER_NAME: str = os.getenv("DEFAULT_USER_NAME")
 
     # Firebase Configuration
-    GOOGLE_POCKETPAY_ADMINSDK: str = os.getenv("GOOGLE_POCKETPAY_ADMINSDK")
+    GOOGLE_FIREBASE_CREDENTIALS_PATH: str = os.getenv("GOOGLE_FIREBASE_CREDENTIALS_PATH")
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID")
 
     # JWT Configuration
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY")
+    JWT_SECRET_PASSWORD: str = os.getenv("JWT_SECRET_PASSWORD")
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM")
     JWT_ACCESS_EXPIRE_MIN: int = int(os.getenv("JWT_ACCESS_EXPIRE_MIN"))
     JWT_REFRESH_EXPIRE_DAY: int = int(os.getenv("JWT_REFRESH_EXPIRE_DAY"))

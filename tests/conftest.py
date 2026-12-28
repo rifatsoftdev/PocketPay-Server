@@ -1,19 +1,23 @@
+# PocketPay-Server/tests/conftest.py
+
 import os
 import tempfile
-
 import pytest
 import redis
+
 from fastapi.testclient import TestClient
+
+from app.constants import ENV
+from app.core.db.database import SessionLocal, engine
+from app.main import app
+
+
 
 # database.py creates its schema when imported, so point the test process at an
 # isolated SQLite file before importing the application.
 _test_db_fd, TEST_DB_PATH = tempfile.mkstemp(prefix="pocketpay_pytest_", suffix=".db")
 os.close(_test_db_fd)
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
-
-from app.constants import ENV
-from app.core.db.database import SessionLocal, engine
-from app.main import app
 
 
 @pytest.fixture(scope="session")

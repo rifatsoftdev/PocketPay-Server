@@ -1,8 +1,11 @@
+# PocketPay-Server/app/models/education_institute_table.py
+
 from sqlalchemy import Column, DateTime, Enum, Integer, JSON, Numeric, String
 
 from app.core.db.database import Base
 from app.enums import ActivityStatus
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class EducationInstituteTable(Base):
@@ -18,5 +21,6 @@ class EducationInstituteTable(Base):
     max_amount = Column(Numeric(18, 2), nullable=True)
     meta_data = Column(JSON, nullable=True)
     status = Column(Enum(ActivityStatus), default=ActivityStatus.ACTIVE, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
+

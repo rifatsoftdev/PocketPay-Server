@@ -10,7 +10,7 @@ from app.models import BankTable, WalletTable, TransactionTable, AccountTable
 from app.enums import ActivityStatus, NotificationType, TransactionDirection, TransactionStatus, TransactionType, TransactionMethod
 from app.schema import GlobalResponse, BankListOutResponse, PocketToBankRequest, BankToPocketRequest
 from app.utils import Helpers, Generators
-from app.services.notification.noticication_services import NotificationData, NotificationServices
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 class BankServises:

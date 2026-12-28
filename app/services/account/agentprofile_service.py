@@ -26,7 +26,7 @@ class AgentProfileService:
         }
 
     def create_profile(self, payload: AgentProfileCreateRequest) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         if self.db.query(AgentProfileTable).filter_by(account_id=user.account_id).first():
             raise HTTPException(status_code=409, detail="Agent profile already exists for this account")
         profile = AgentProfileTable(account_id=user.account_id, **payload.model_dump())
@@ -46,7 +46,7 @@ class AgentProfileService:
             raise
 
     def get_profile(self) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         profile = self.db.query(AgentProfileTable).filter_by(account_id=user.account_id).first()
         if not profile:
             raise HTTPException(status_code=404, detail="Agent profile not found")
@@ -54,7 +54,7 @@ class AgentProfileService:
         return GlobalResponse(success=True, message="Agent profile fetched", data={"profile": self._serialize(profile)})
 
     def update_profile(self, payload: AgentProfileUpdateRequest) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         profile = self.db.query(AgentProfileTable).filter_by(account_id=user.account_id).first()
         if not profile:
             raise HTTPException(status_code=404, detail="Agent profile not found")

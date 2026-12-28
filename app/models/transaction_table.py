@@ -1,9 +1,12 @@
+# PocketPay-Server/app/models/transaction_table.py
+
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum, Numeric, JSON
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
 from app.enums import TransactionType, TransactionStatus, TransactionMethod
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class TransactionTable(Base):
@@ -76,14 +79,14 @@ class TransactionTable(Base):
 
     created_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False
     )
 
     updated_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
-        onupdate=utcnow
+        default=TimezoneHelpers.utcnow,
+        onupdate=TimezoneHelpers.utcnow
     )
 
     # Sender relationship

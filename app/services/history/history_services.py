@@ -11,7 +11,7 @@ from app.models import DevTable, NotificationTable, AccountTable, TransactionTab
 from app.utils import Generators, Helpers
 
 from app.services.auth.user_verification import UserVerificationService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 class HistoryServices:
@@ -36,77 +36,61 @@ class HistoryServices:
     
 
             
-            # Fetch sorted transactions (LIMIT 100 each)
-            sent_list = (
+            # A transaction can have either wallet side unset for external flows.
+            # Query both sides together so each matching transaction is returned once.
+            transactions = (
                 self.db.query(TransactionTable)
-                .filter(TransactionTable.sender_account_id == user.account_id)
+                .filter(or_(
+                    TransactionTable.sender_account_id == user.account_id,
+                    TransactionTable.receiver_account_id == user.account_id,
+                ))
                 .order_by(TransactionTable.created_at.desc())
                 .limit(100)
                 .all()
             )
 
-            received_list = (
-                self.db.query(TransactionTable)
-                .filter(TransactionTable.receiver_account_id == user.account_id)
-                .order_by(TransactionTable.created_at.desc())
-                .limit(100)
-                .all()
-            )
+            transaction_responses = []
+            for tx in transactions:
+                metadata = tx.meta_data or {}
+                is_sender = tx.sender_account_id == user.account_id
+                sender_account = (
+                    tx.sender_wallet.user_account.account_number
+                    if tx.sender_wallet and tx.sender_wallet.user_account else None
+                )
+                receiver_account = (
+                    tx.receiver_wallet.user_account.account_number
+                    if tx.receiver_wallet and tx.receiver_wallet.user_account else None
+                )
+                # External transactions have no receiver wallet; expose the destination
+                # captured in the new transaction table's metadata.
+                if receiver_account is None:
+                    receiver_account = metadata.get("external_account")
 
-            # Two Pointer Merge
-            i = j = 0
-            merged = []
-
-            while len(merged) < 100 and i < len(sent_list) and j < len(received_list):
-                if sent_list[i].created_at > received_list[j].created_at:
-                    merged.append(sent_list[i])
-                    i += 1
-                else:
-                    merged.append(received_list[j])
-                    j += 1
-
-            while len(merged) < 100 and i < len(sent_list):
-                merged.append(sent_list[i])
-                i += 1
-
-            while len(merged) < 100 and j < len(received_list):
-                merged.append(received_list[j])
-                j += 1
-
-            # ===== Serialize for JSON =====
-            transactions = []
-            tx: TransactionTable
-
-            for tx in merged:
-                transactions.append({
+                transaction_responses.append({
                     "transaction_id": tx.transaction_id,
-                    "transaction_type": tx.transaction_type.value,
-                    "method": tx.method.value,
+                    "transaction_type": tx.transaction_type.value if tx.transaction_type else None,
+                    "method": tx.method.value if tx.method else None,
                     "sender_user_id": tx.sender_account_id,
                     "receiver_user_id": tx.receiver_account_id,
-                    "sender_account": (
-                        tx.sender_wallet.user_account.account_number
-                        if tx.sender_wallet and tx.sender_wallet.user_account else None
-                    ),
-                    "receiver_account": (
-                        tx.receiver_wallet.user_account.account_number
-                        if tx.receiver_wallet and tx.receiver_wallet.user_account else None
-                    ),
+                    "sender_account": sender_account,
+                    "receiver_account": receiver_account,
                     "currency": tx.currency,
-                    "amount": float(tx.amount),
+                    "amount": float(tx.amount) if tx.amount is not None else None,
                     "service_charge": float(tx.service_charge or 0),
                     "reference": tx.reference,
-                    "status": tx.status.value,
-                    "created_at": tx.created_at.isoformat()
+                    "meta_data": metadata,
+                    "status": tx.status.value if tx.status else None,
+                    "direction": "debit" if is_sender else "credit",
+                    "created_at": tx.created_at.isoformat() if tx.created_at else None,
                 })
-            app_logger.debug("User transaction history retrieved: account_id=%s count=%s", user.account_id, len(transactions))
+            app_logger.debug("User transaction history retrieved: account_id=%s count=%s", user.account_id, len(transaction_responses))
 
             return GlobalResponse(
                 success=True,
                 status="success",
                 message="Last 100 transactions fetched successfully",
                 data={
-                    "transactions": transactions
+                    "transactions": transaction_responses
                 }
             )
 

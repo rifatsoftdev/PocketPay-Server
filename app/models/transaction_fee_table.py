@@ -1,8 +1,11 @@
+# PocketPay-Server/app/models/transaction_fee_table.py
+
 from sqlalchemy import Column, String, DateTime, Enum, Numeric, Boolean
 
 from app.core.db.database import Base
 from app.enums import TransactionType, TransactionMethod, FeeType, FeePayer, FeeCalculationType
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class TransactionFeeTable(Base):
@@ -52,6 +55,6 @@ class TransactionFeeTable(Base):
     effective_from = Column(DateTime(timezone=True))
     created_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False,
     )

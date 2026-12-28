@@ -1,15 +1,13 @@
+# PocketPay-Server/app/templates/emails/transaction.py
 
 from app.templates.emails.base import (
-    email_response,
-    content_wrapper,
-    heading,
-    paragraph,
-    info_box,
-    small_note,
+    email_response, content_wrapper, heading,
+    paragraph, info_box, small_note,
 )
 
 
-class TransactionEmail:
+
+class TransactionEmailTemplates:
 
     @staticmethod
     def money_sent(
@@ -225,3 +223,4 @@ class TransactionEmail:
             "Withdrawal Failed - PocketPay",
             content_wrapper(content),
         )
+

@@ -1,19 +1,16 @@
+# PocketPay-Server/app/templates/emails/kyc.py
 
 from app.templates.emails.base import (
-    email_response,
-    content_wrapper,
-    heading,
-    paragraph,
-    info_box,
-    button,
-    small_note,
+    email_response, content_wrapper, heading,
+    paragraph, info_box, button, small_note,
 )
 
 
-class KYCEmail:
+
+class KYCEmailTemplates:
 
     @staticmethod
-    def submitted(name: str, reference_id: str):
+    def kyc_submitted(name: str, reference_id: str):
         content = (
             heading("KYC Submitted Successfully")
             + paragraph(
@@ -34,7 +31,7 @@ class KYCEmail:
         )
 
     @staticmethod
-    def under_review(name: str, reference_id: str):
+    def kyc_under_review(name: str, reference_id: str):
         content = (
             heading("KYC Under Review")
             + paragraph(
@@ -52,7 +49,7 @@ class KYCEmail:
         )
 
     @staticmethod
-    def approved(name: str, reference_id: str, dashboard_url: str = ""):
+    def kyc_approved(name: str, reference_id: str, dashboard_url: str = ""):
         content = (
             heading("KYC Approved!")
             + paragraph(
@@ -73,7 +70,7 @@ class KYCEmail:
         )
 
     @staticmethod
-    def rejected(
+    def kyc_rejected(
         name: str,
         reference_id: str,
         reason: str,
@@ -102,7 +99,7 @@ class KYCEmail:
         )
 
     @staticmethod
-    def additional_documents(
+    def kyc_additional_documents(
         name: str,
         reference_id: str,
         message: str,
@@ -125,3 +122,4 @@ class KYCEmail:
             "Additional Documents Required - PocketPay",
             content_wrapper(content),
         )
+

@@ -1,1 +1,0 @@
-from app.integrations.email.email_manager import email_manager

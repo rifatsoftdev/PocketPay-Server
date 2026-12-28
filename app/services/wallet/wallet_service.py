@@ -1,20 +1,20 @@
 import os, json
 
 from datetime import datetime, timezone
-from pathlib import Path
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
-from app.constants import AnsiColor, String, ENV
+from app.core.logger import app_logger
+from app.constants import AnsiColor, String
 from app.utils import Generators, Helpers, TimezoneHelpers
 from app.enums import ActivityStatus, TransactionMethod, TransactionDirection, TransactionStatus, TransactionType
 from app.models import MobileOperatorTable, TransactionTable, AccountTable, WalletTable
 from app.schema import GlobalResponse, MobileRechargeRequest, SendMoneyRequest
 
-from app.services.notification.noticication_services import NotificationServices, NotificationData
-from app.services.auth.user_verification import UserVerificationService
+from app.services.transaction.transaction_service import TransactionService
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.services.transaction.service_charge import ServiceChargeService
 
 
@@ -63,27 +63,10 @@ class WalletService:
             }
         )
     
-    def __take_profit(self, amount: float) -> None:
-        JSON_DB = "data/pocketpay.json"
-
-        # JSON read
-        with open(JSON_DB, "r") as file:
-            data = json.load(file)
-
-        from decimal import Decimal
-
-        data["admin_profit"] = str(
-            Decimal(str(data.get("admin_profit", 0))) + Decimal(str(amount))
-        )
-
-        # JSON write
-        with open(JSON_DB, "w") as file:
-            json.dump(data, file, indent=4)
-    
-    
     @staticmethod
     def _phone_lookup_values(phone: str) -> set[str]:
         phone = (phone or "").strip()
+
         compact_phone = "".join(
             char for char in phone if char.isdigit() or char == "+"
         )
@@ -103,165 +86,24 @@ class WalletService:
                 values.add(f"0{local_number}")
 
         return {value for value in values if value}
-    
-    
-    def cancel_transaction(self, tnx_id: str) -> GlobalResponse:
-        try:
-            # 1. Finding transaction data (Locking for safety)
-            transaction = self.db.query(TransactionTable).filter(
-                TransactionTable.transaction_id == tnx_id
-            ).with_for_update().first()
 
-            if not transaction:
-                raise HTTPException(status_code=404, detail="Transaction not found")
-
-            # 2. Check the time (not more than 1 minute)
-            now = datetime.now(timezone.utc)
-            created_at = transaction.created_at
-            if created_at.tzinfo is None:
-                created_at = created_at.replace(tzinfo=timezone.utc)
-            
-            time_diff = (now - created_at).total_seconds()
-            
-            if time_diff > 60:
-                raise HTTPException(
-                    status_code=400, 
-                    detail="Cancellation time expired. You can only cancel within 1 minute."
-                )
-
-            # 3. Checking the status (only SUCCESS transactions can be canceled)
-            if transaction.status == TransactionStatus.CANCELLED:
-                raise HTTPException(status_code=400, detail="Transaction is already cancelled")
-            
-            if transaction.status != TransactionStatus.SUCCESS:
-                raise HTTPException(status_code=400, detail="Only successful transactions can be cancelled")
-
-            # 4. Reverting the sender's balance (returning money + service charge)
-            sender_wallet = self.db.query(WalletTable).filter(
-                WalletTable.user_id == transaction.sender_user_id
-            ).with_for_update().first()
-
-            if sender_wallet:
-                revert_total = transaction.amount + (transaction.service_charge or Decimal("0"))
-                sender_wallet.balance += revert_total
-                sender_wallet.total_debits = (sender_wallet.total_debits or Decimal("0")) - revert_total
-                sender_wallet.last_updated = TimezoneHelpers.utc6dhaka()
-
-            # 5. Reverting the receiver's balance (if it was P2P or sent money)
-            if transaction.receiver_user_id:
-                receiver_wallet = self.db.query(WalletTable).filter(
-                    WalletTable.user_id == transaction.receiver_user_id
-                ).with_for_update().first()
-                
-                if receiver_wallet:
-                    receiver_wallet.balance -= transaction.amount
-                    receiver_wallet.total_credits = (receiver_wallet.total_credits or Decimal("0")) - transaction.amount
-                    receiver_wallet.last_updated = TimezoneHelpers.utc6dhaka()
-
-            # 6. Reverting admin profits
-            if transaction.service_charge and transaction.service_charge > 0:
-                self.__revert_profit(float(transaction.service_charge))
-
-            # 7. Updating transaction status
-            transaction.status = TransactionStatus.CANCELLED
-            transaction.updated_at = TimezoneHelpers.utc6dhaka()
-
-            self.db.commit()
-
-            return GlobalResponse(
-                success=True,
-                message="Transaction cancelled and money refunded successfully",
-                data={"transaction_id": tnx_id}
-            )
-
-        except HTTPException:
-            self.db.rollback()
-            raise
-        except Exception as e:
-            self.db.rollback()
-            app_logger.error(e)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
-    
-    def send_reward(
-        self,
-        user_id: str,
-        title: str,
-        body: str,
-        amount: Decimal,
-    ):
-        try:
-            process_status: bool = self.process_transaction(
-                sender_id=String.SYSTEM_USER_ID,
-                receiver_id=user_id,
-                amount=amount,trx_type=TransactionType.REWARD
-            )
-
-            if process_status:
-                try:
-                    notificationServices = NotificationServices(
-                        db=self.db,
-                        background_tasks=self.background_tasks
-                    )
-
-                    notificationServices.send_notification(NotificationData(
-                        user_id=user_id,
-                        template="transaction.reward",
-                        context={
-                            "amount": amount,
-                            "reference": body or title,
-                        },
-                        noty_type="reward",
-                    ))
-                    
-                except Exception as e:
-                    app_logger.error(e)
-
-        except HTTPException:
-            raise
-
-        except Exception as e:
-            app_logger.error(e)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
-
-    def __revert_profit(self, amount: float) -> None:
-        try:
-            current_dir = os.path.dirname(os.path.abspath(__file__))
-            json_db = os.path.join(current_dir, '..', 'data', 'pocketpay.json')
-            json_db = os.path.abspath(json_db)
-            with open(json_db, "r") as file: data = json.load(file)
-            data["admin_profit"] = data.get("admin_profit", 0) - amount
-            with open(json_db, "w") as file: json.dump(data, file, indent=4)
-        except: pass
-    
     def send_money(
         self,
         payload: SendMoneyRequest
     ) -> GlobalResponse:
         try:
-            recipient_phone: str = payload.recipient_phone
-            recipient_lookup_values = self._phone_lookup_values(recipient_phone)
-            amount = Decimal(str(payload.amount))
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            user: AccountTable = self.request.state.user
+
+            recipient_account: str = payload.recipient_phone
+            recipient_lookup_values = self._phone_lookup_values(recipient_account)
+            amount = Decimal(payload.amount)
             reference: str = payload.reference if payload.reference else "N/A"
-
-            user_verification_service = UserVerificationService(
-                db=self.db,
-                background_tasks=self.background_tasks,
-                request=self.request
-            )
-
-            sender = user_verification_service.verify_authorization(
-                advance_check=True,
-                user_password=payload.user_password
-            )
-
-            if amount <= 0:
-                raise HTTPException(status_code=400, detail="Amount must be greater than zero")
+            
 
             combined_phone = (
                 func.coalesce(AccountTable.country_code, "")
@@ -273,11 +115,11 @@ class WalletService:
                 AccountTable.phone_number.in_(recipient_lookup_values),
                 combined_phone.in_(recipient_lookup_values),
                 combined_phone_without_plus.in_(recipient_lookup_values),
-                AccountTable.email_address == recipient_phone,
-                AccountTable.account_id == recipient_phone
+                AccountTable.email_address == recipient_account,
+                AccountTable.account_id == recipient_account
             ]
 
-            receiver = self.db.query(AccountTable).filter(
+            receiver: AccountTable = self.db.query(AccountTable).filter(
                 or_(*receiver_filters)
             ).first()
 
@@ -287,113 +129,30 @@ class WalletService:
                     detail="Receiver not found"
                 )
 
-            if sender.account_id == receiver.account_id:
-                raise HTTPException(status_code=400, detail="Sender and receiver cannot be same")
-
-            sender_wallet = self.db.query(WalletTable).filter(
-                WalletTable.account_id == sender.account_id
-            ).with_for_update().first()
-
-            receiver_wallet = self.db.query(WalletTable).filter(
-                WalletTable.account_id == receiver.account_id
-            ).with_for_update().first()
-
-            if not sender_wallet:
-                raise HTTPException(status_code=404, detail="Sender's wallet not found")
-            
-            if not receiver_wallet:
-                raise HTTPException(status_code=404, detail="Receiver's wallet not found")
-
-            service_charge = ServiceChargeService(self.db).calculate(
-                amount=amount,
-                tnx_type=TransactionType.SEND_MONEY,
-                method=TransactionMethod.INTERNAL,
-            )
-            charge = ServiceChargeData(
-                amount=amount,
-                charge=service_charge,
-                total=amount + service_charge,
+            transactionService = TransactionService(
+                db=self.db,
+                background_tasks=self.background_tasks,
+                request=self.request
             )
 
-            if sender_wallet.available_balance < charge.total:
-                raise HTTPException(status_code=400, detail=String.INSUFFICIENT_BALANCE)
-
-            transaction_id = Generators.generate_transaction_id()
-            sender_account = sender.account_number or sender.email_address
-            receiver_account = receiver.account_number or receiver.email_address
-
-            transaction = TransactionTable(
-                transaction_id=transaction_id,
-                transaction_type=TransactionType.SEND_MONEY,
-                method=TransactionMethod.INTERNAL,
-                sender_account_id=sender.account_id,
-                receiver_account_id=receiver.account_id,
-                currency=sender_wallet.currency or "BDT",
-                amount=charge.amount,
-                service_charge=charge.charge,
+            transaction: TransactionTable = transactionService.process_internal_transaction(
+                sender_account=user,
+                sender_password=payload.user_password,
+                receiver_account=receiver,
+                amount=amount,
                 reference=reference,
-                status=TransactionStatus.SUCCESS
+                tnx_type=TransactionType.SEND_MONEY
             )
-            self.db.add(transaction)
-            self.db.flush()
             
-            sender_wallet.available_balance -= charge.total
-            sender_wallet.total_debits = (sender_wallet.total_debits or Decimal("0")) + charge.total
-            sender_wallet.last_updated = TimezoneHelpers.utc6dhaka()
-
-            receiver_wallet.available_balance += charge.amount
-            receiver_wallet.total_credits = (receiver_wallet.total_credits or Decimal("0")) + charge.amount
-            receiver_wallet.last_updated = TimezoneHelpers.utc6dhaka()
-
-            try:
-                notificationServices = NotificationServices(
-                    db=self.db,
-                    background_tasks=self.background_tasks
-                )
-
-                notificationServices.send_notification(NotificationData(
-                    user_id=receiver.account_id,
-                    template="transaction.receive_money",
-                    context={
-                        "amount": charge.amount,
-                        "sender": sender_account,
-                        "reference": reference,
-                        "transaction_id": transaction_id,
-                    },
-                    noty_type="transaction",
-                ))
-
-                notificationServices.send_notification(NotificationData(
-                    user_id=sender.account_id,
-                    template="transaction.send_money",
-                    context={
-                        "amount": charge.amount,
-                        "receiver": receiver_account,
-                        "service_charge": charge.charge,
-                        "total": charge.total,
-                        "reference": reference,
-                        "transaction_id": transaction_id,
-                    },
-                    noty_type="transaction",
-                ))
-
-                
-            except Exception as e:
-                app_logger.error(e)
-            
-            self.db.commit()
-            self.db.refresh(sender_wallet)
-            self.db.refresh(receiver_wallet)
-            self.db.refresh(transaction)
 
             return GlobalResponse(
                 success=True,
                 message="Sent money successfully",
                 data={
-                    "transaction_id": transaction_id,
-                    "amount": float(charge.amount),
-                    "service_charge": float(charge.charge),
-                    "total_deducted": float(charge.total),
+                    "transaction_id": transaction.transaction_id,
+                    "amount": transaction.amount,
+                    "service_charge": transaction.service_charge,
+                    "total_deducted": transaction.amount+transaction.service_charge,
                     "status": "completed"
                 }
             )

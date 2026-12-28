@@ -1,7 +1,9 @@
+# PocketPay-Server/app/enums/user_enum.py
+
 from enum import Enum as PyEnum
 
 
-# User Gender
+
 class Gender(str, PyEnum):
     MALE = "male"
     FEMALE = "female"
@@ -9,7 +11,6 @@ class Gender(str, PyEnum):
     UNDIFINED = "undefined"
 
 
-# Uaer type
 class UserType(str, PyEnum):
     NORMAL = "normal"
     AGENT = "agent"
@@ -22,3 +23,4 @@ class KYCStatus(str, PyEnum):
     FAILED = "failed"
     DISABLED = "disable"
     REQUIRED = "required"
+

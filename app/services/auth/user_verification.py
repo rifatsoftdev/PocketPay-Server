@@ -23,36 +23,12 @@ class UserVerificationService():
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-    
-    # def verify_app_token(
-    #     self,
-    #     access_token: str,
-    #     advanced: bool = False
-    # ):
-    #     payload = self._decode_token(access_token)
-
-    #     if not payload:
-    #         raise HTTPException(
-    #             status_code=status.HTTP_401_UNAUTHORIZED,
-    #             detail="Invalid App Token"
-    #         )
-
-    #     if (payload.get("type") != "app"):
-    #         raise HTTPException(
-    #             status_code=status.HTTP_401_UNAUTHORIZED,
-    #             detail=String.INVALID_TOKEN_TYPE
-    #         )
-
-    #     # if payload.get("user_id") != user_id:
-    #     #     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.INVALID_TOKEN)
-        
-    #     return payload.get("app_id")
 
     def verify_authorization(
         self,
         advance_check: bool = False,
         user_password: str = None
-    ) -> AccountTable:
+    ) -> tuple[AccountTable, SessionTable]:
         try:
             authorization: str = self.request.headers.get("Authorization")
             user_agent: str = self.request.headers.get("User-Agent")
@@ -104,6 +80,7 @@ class UserVerificationService():
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.USER_NOT_FOUND
                 )
+
             settings: SettingsTable = user.settings
             user_kyc: KYCTable = user.user_kyc
             sessions: List[SessionTable] = user.sessions
@@ -139,10 +116,7 @@ class UserVerificationService():
             session: SessionTable
 
             for session in sessions:
-                if (session.device_uuid == device_uuid and
-                    session.device_name == device_name and
-                    session.device_type == device_type and
-                    session.platform == platform):
+                if (session.session_id == payload.get("sid")):
                     current_session = session
                     break
 
@@ -152,18 +126,18 @@ class UserVerificationService():
                     detail=String.SESSION_NOT_FOUND
                 )
             
-            # if not current_session.is_login:
-            #     raise HTTPException(
-            #         status_code=status.HTTP_401_UNAUTHORIZED,
-            #         detail=String.USER_NOT_LOGIN
-            #     )
+            if not current_session.is_login:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=String.USER_NOT_LOGIN
+                )
             
             ip_address = self.request.client.host if self.request.client else None
             current_session.last_seen_at = TimezoneHelpers.utcnow()
             current_session.last_ip_address = ip_address
             app_logger.debug("User authorization succeeded: account_id=%s", user.account_id)
             
-            return user
+            return user, current_session
 
         except HTTPException as exc:
             app_logger.warning("User authorization rejected: status=%s", exc.status_code)

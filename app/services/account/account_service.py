@@ -9,7 +9,7 @@ from typing import List
 from app.core.logger import app_logger
 from app.core.redis.redis_manager import redis_manager
 
-from app.constants import AnsiColor, String, ENV
+from app.constants import String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
 from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable
 from app.schema import (
@@ -18,14 +18,12 @@ from app.schema import (
     ChangePhoneRequest
 )
 from app.utils import Hashing, Generators, TimezoneHelpers, Validator
-from app.integrations.email import email_manager
-from app.templates.emails import AuthenticationEmail
 
 from app.services.auth.otp_service import OTPService
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
 from app.services.auth.auth_settings import require_login_enabled
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 
@@ -84,7 +82,16 @@ class AccountServices(OTPService, UserRepository):
         return None
 
     def _contact_change_user(self) -> AccountTable:
-        user = getattr(self.request.state, "user", None)
+        request_user = getattr(self.request.state, "user", None)
+        if not request_user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
+
+        # UserAuthMiddleware closes its own database session before the endpoint
+        # service runs. Re-load the account in this service's active session so
+        # contact changes and refresh() operate on a persistent ORM instance.
+        user = self.db.query(AccountTable).filter(
+            AccountTable.account_id == request_user.account_id
+        ).first()
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
         return user
@@ -112,30 +119,39 @@ class AccountServices(OTPService, UserRepository):
                 raise HTTPException(status_code=400, detail="New email matches the current email")
             self._check_email_available(new_email, user.account_id)
 
-            otp = Generators.generate_otp()
+            otp: str = Generators.generate_otp()
             await redis_manager.set(
                 key=f"account_contact_change:{user.account_id}:email",
                 value={"otp": otp, "new_email_address": new_email},
                 expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
             )
-            email_data = AuthenticationEmail.verification_otp(
-                name=user.user_profile.full_name if user.user_profile else "User",
-                otp=otp,
-                expires_in=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
+
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=new_email,
+                    notification_event=NotificationEvent.VERIFICATION_OTP,
+                    template_context={
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
+                        "otp": otp,
+                        "expires_in": ENV.JWT_OTP_TOKEN_EXPIRE_MIN
+                    },
+                    send_email=True,
+                )
             )
-            self.background_tasks.add_task(
-                SMTPEmail().send_email,
-                new_email,
-                email_data["title"],
-                email_data["body"],
-            )
+            self.db.commit()
+
             app_logger.info("Email change verification requested: account_id=%s", user.account_id)
+
             return GlobalResponse(
                 success=True,
                 message="Verification code sent to the new email address",
                 data={"email_address": self._mask_email(new_email), "expires_in_minutes": ENV.JWT_OTP_TOKEN_EXPIRE_MIN},
             )
-        
+
         except HTTPException:
             raise
 
@@ -149,8 +165,10 @@ class AccountServices(OTPService, UserRepository):
             user = self._contact_change_user()
             key = f"account_contact_change:{user.account_id}:email"
             challenge = await redis_manager.get(key)
+
             if not challenge:
                 raise HTTPException(status_code=400, detail="Email change code expired or was not requested")
+
             if challenge.get("otp") != otp:
                 raise HTTPException(status_code=400, detail=String.INVALID_OTP)
 
@@ -168,13 +186,25 @@ class AccountServices(OTPService, UserRepository):
             app_logger.info("Account email changed: account_id=%s", user.account_id)
 
             if previous_email:
-                notice = AuthenticationEmail.email_changed(
-                    name=user.user_profile.full_name if user.user_profile else "User",
-                    new_email=new_email,
+                NotificationServices(
+                    db=self.db,
+                    background_tasks=self.background_tasks,
+                ).send_notification(
+                    NotificationData(
+                        account_id=user.account_id,
+                        email_address=user.email_address,
+                        notification_event=NotificationEvent.EMAIL_CHANGE,
+                        template_context={
+                            "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
+                            "new_email": new_email,
+                        },
+                        notification_type=NotificationType.ALERT,
+                        send_email=True,
+                        send_push=True,
+                    )
                 )
-                self.background_tasks.add_task(
-                    SMTPEmail().send_email, previous_email, notice["title"], notice["body"]
-                )
+                self.db.commit()
+
             return GlobalResponse(
                 success=True,
                 message="Email address changed successfully",
@@ -183,7 +213,7 @@ class AccountServices(OTPService, UserRepository):
         except IntegrityError:
             self.db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email address is already in use")
-        
+
         except HTTPException:
             raise
 
@@ -210,10 +240,12 @@ class AccountServices(OTPService, UserRepository):
             phone_number = payload.phone_number.strip()
             if not Validator.validate_phone(country_code + phone_number, country.country_iso):
                 raise HTTPException(status_code=400, detail=String.INVALID_PHONE_NUMBER)
+
             duplicate = self.db.query(AccountTable).filter(
                 AccountTable.phone_number == phone_number,
                 AccountTable.account_id != user.account_id,
             ).first()
+
             if duplicate:
                 raise HTTPException(status_code=409, detail="Phone number is already in use")
             if phone_number == user.phone_number and country_code == user.country_code:
@@ -225,24 +257,33 @@ class AccountServices(OTPService, UserRepository):
                 value={"otp": otp, "phone_number": phone_number, "country_code": country_code},
                 expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
             )
-            email_data = AuthenticationEmail.verification_otp(
-                name=user.user_profile.full_name if user.user_profile else "User",
-                otp=otp,
-                expires_in=ENV.JWT_OTP_TOKEN_EXPIRE_MIN,
+
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    notification_event=NotificationEvent.VERIFICATION_OTP,
+                    template_context={
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
+                        "otp": otp,
+                        "expires_in": ENV.JWT_OTP_TOKEN_EXPIRE_MIN
+                    },
+                    send_sms=True,
+                )
             )
-            self.background_tasks.add_task(
-                email_manager.send_email,
-                user.email_address,
-                email_data["title"],
-                email_data["body"],
-            )
+            self.db.commit()
+
             app_logger.info("Phone change verification requested: account_id=%s", user.account_id)
+
             return GlobalResponse(
                 success=True,
                 message="Verification code sent to your current email address",
                 data={"email_address": self._mask_email(user.email_address), "expires_in_minutes": ENV.JWT_OTP_TOKEN_EXPIRE_MIN},
             )
-        
+
         except HTTPException:
             raise
 
@@ -256,16 +297,20 @@ class AccountServices(OTPService, UserRepository):
             user = self._contact_change_user()
             key = f"account_contact_change:{user.account_id}:phone"
             challenge = await redis_manager.get(key)
+
             if not challenge:
                 raise HTTPException(status_code=400, detail="Phone change code expired or was not requested")
+
             if challenge.get("otp") != otp:
                 raise HTTPException(status_code=400, detail=String.INVALID_OTP)
 
             phone_number = challenge.get("phone_number")
             country_code = challenge.get("country_code")
+
             if not phone_number or not country_code:
                 await redis_manager.delete(key)
                 raise HTTPException(status_code=400, detail="Phone change request is invalid")
+
             duplicate = self.db.query(AccountTable).filter(
                 AccountTable.phone_number == phone_number,
                 AccountTable.account_id != user.account_id,
@@ -278,19 +323,39 @@ class AccountServices(OTPService, UserRepository):
             self.db.commit()
             self.db.refresh(user)
             await redis_manager.delete(key)
+
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    email_address=user.email_address,
+                    phone_number=f"{user.country_code}{user.phone_number}",
+                    notification_event=NotificationEvent.PHONE_CHANGED,
+                    notification_type=NotificationType.ALERT,
+                    send_email=True,
+                    send_sms=True,
+                    send_push=True,
+                )
+            )
+            self.db.commit()
+
             app_logger.info("Account phone number changed: account_id=%s", user.account_id)
+
             return GlobalResponse(
                 success=True,
                 message="Phone number changed successfully",
                 data={"phone_number": f"{user.country_code}{user.phone_number}"},
             )
+
         except IntegrityError:
             self.db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Phone number is already in use")
-        
+
         except HTTPException:
             raise
-        
+
         except Exception as exc:
             self.db.rollback()
             app_logger.exception("Phone change verification failed")
@@ -327,11 +392,11 @@ class AccountServices(OTPService, UserRepository):
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=String.SESSION_NOT_FOUND
                 )
-            
+
             session.is_login = False
             session.fcm_token = None
             session.logout_at = TimezoneHelpers.utcnow()
-            
+
             self.db.commit()
             self.db.refresh(session)
             app_logger.info("User logged out: account_id=%s", user.account_id)
@@ -341,10 +406,10 @@ class AccountServices(OTPService, UserRepository):
                 message=String.LOGOUT_SUCCESSFUL,
                 data={}
             )
-        
+
         except HTTPException:
             raise
-        
+
         except Exception as e:
             self.db.rollback()
             app_logger.exception("User logout failed")
@@ -402,14 +467,14 @@ class AccountServices(OTPService, UserRepository):
             tokenService = TokenService()
 
             payload: dict = tokenService.decode_token(refresh_token)
-            
+
             # check token if expired payload is Null
             if payload == None:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=String.REFRESH_TOKEN_EXPIRED
                 )
-            
+
             # check token type
             if payload.get("type") != "refresh":
                 raise HTTPException(
@@ -438,7 +503,7 @@ class AccountServices(OTPService, UserRepository):
                     detail=String.USER_NOT_LOGIN
                 )
 
-            
+
             access_token: str = tokenService.create_access_token(
                 token_id="",
                 account_id=payload.get("sub"),
@@ -464,7 +529,7 @@ class AccountServices(OTPService, UserRepository):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
             )
-    
+
     def receive_fcm_token(self, payload: FCMTokenRequest) -> GlobalResponse:
         try:
             user_agent: str = self.request.headers.get("User-Agent")
@@ -474,8 +539,8 @@ class AccountServices(OTPService, UserRepository):
             platform: str = self.request.headers.get("X-Platform")
             user: AccountTable = self.request.state.user
             fcm_token: str = payload.fcm_token
-            
-            
+
+
             # find db
             existing: SessionTable = self.db.query(SessionTable).filter(
                 SessionTable.account_id == user.account_id,
@@ -484,24 +549,24 @@ class AccountServices(OTPService, UserRepository):
                 SessionTable.device_type == device_type,
                 SessionTable.platform == platform,
             ).first()
-            
+
             if (not existing):
                 raise HTTPException(
                     status_code=404,
                     detail=String.SESSION_NOT_FOUND
                 )
-            
+
             existing.fcm_token = fcm_token
             self.db.commit()
             self.db.refresh(existing)
             app_logger.info("FCM token updated: account_id=%s", user.account_id)
-            
+
             return GlobalResponse(
                 success=True,
                 message="FCM token received successfully",
                 data={}
             )
-        
+
         except HTTPException:
             raise
 
@@ -575,7 +640,7 @@ class AccountServices(OTPService, UserRepository):
             )
 
             notificationServices.send_notification(
-                data=NotificationData(
+                notification_data=NotificationData(
                     target_id=user.account_id,
                     type=NotificationType.ALERT,
                     title="Delete Account Requested",

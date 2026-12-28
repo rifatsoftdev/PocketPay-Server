@@ -1,9 +1,11 @@
+# PocketPay-Server/app/models/user_kyc_table.py
+
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
 from app.enums import KYCStatus, Gender, DocumentType
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
 
 
 
@@ -57,8 +59,8 @@ class KYCTable(Base):
         nullable=True
     )
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # Relationship with UserTable for one-to-one mapping between user and kyc
     user_account = relationship(

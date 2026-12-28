@@ -1,16 +1,15 @@
+# PocketPay-Server/app/templates/emails/__init__.py
 
-from app.templates.emails.authentication import AuthenticationEmail
-from app.templates.emails.security import SecurityEmail
-from app.templates.emails.transaction import TransactionEmail
-from app.templates.emails.kyc import KYCEmail
-from app.templates.emails.wallet import WalletEmail
-from app.templates.emails.general import GeneralEmail
+from app.templates.emails.general import GeneralEmailTemplates
+from app.templates.emails.kyc import KYCEmailTemplates
+from app.templates.emails.security import SecurityEmailTemplates
+from app.templates.emails.transaction import TransactionEmailTemplates
+from app.templates.emails.wallet import WalletEmailTemplates
 
 __all__ = [
-    "AuthenticationEmail",
-    "SecurityEmail",
-    "TransactionEmail",
-    "KYCEmail",
-    "WalletEmail",
-    "GeneralEmail",
+    "GeneralEmailTemplates",
+    "KYCEmailTemplates",
+    "SecurityEmailTemplates",
+    "TransactionEmailTemplates",
+    "WalletEmailTemplates",
 ]

@@ -1,18 +1,16 @@
+# PocketPay-Server/app/templates/emails/general.py
 
 from app.templates.emails.base import (
-    email_response,
-    content_wrapper,
-    heading,
-    paragraph,
-    button,
-    small_note,
+    email_response, content_wrapper, heading,
+    paragraph, button, small_note,
 )
 
 
-class GeneralEmail:
+
+class GeneralEmailTemplates:
 
     @staticmethod
-    def notification(
+    def general_notification(
         name: str,
         title: str,
         message: str,
@@ -121,3 +119,4 @@ class GeneralEmail:
             "PocketPay Privacy Policy Updated",
             content_wrapper(content),
         )
+

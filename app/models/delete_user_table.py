@@ -1,3 +1,4 @@
+# PocketPay-Server/app/models/delete_user_table.py
 
 from sqlalchemy import (
     Column, String, DateTime, Boolean,
@@ -6,7 +7,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class DeletedUserTable(Base):
@@ -32,7 +34,7 @@ class DeletedUserTable(Base):
     reason = Column(String, nullable=True)
     requested_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False
     )
     scheduled_delete_at = Column(
@@ -46,13 +48,13 @@ class DeletedUserTable(Base):
 
     created_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False
     )
     updated_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
-        onupdate=utcnow
+        default=TimezoneHelpers.utcnow,
+        onupdate=TimezoneHelpers.utcnow
     )
 
     account = relationship(

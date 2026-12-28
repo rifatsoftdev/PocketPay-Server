@@ -1,9 +1,12 @@
+# PocketPay-Server/app/models/notification_table.py
+
 from sqlalchemy import Column, String, DateTime, Boolean, ForeignKey, Enum, JSON, Index
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
 from app.enums import NotificationType, NotificationCreator
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class NotificationTable(Base):
@@ -46,7 +49,7 @@ class NotificationTable(Base):
     # Timestamps
     created_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False
     )
 

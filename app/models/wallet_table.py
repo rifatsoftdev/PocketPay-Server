@@ -1,9 +1,12 @@
+# PocketPay-Server/app/models/wallet_table.py
+
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum, Numeric
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
 from app.enums import WalletMode
+from app.utils import TimezoneHelpers
+
 
 
 class WalletTable(Base):
@@ -54,8 +57,8 @@ class WalletTable(Base):
 
     last_updated = Column(
         DateTime(timezone=True),
-        default=utcnow,
-        onupdate=utcnow
+        default=TimezoneHelpers.utcnow,
+        onupdate=TimezoneHelpers.utcnow
     )
 
     # Sender transactions

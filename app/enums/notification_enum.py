@@ -1,4 +1,7 @@
+# PocketPay-Server/app/enums/notification_enum.py
+
 from enum import Enum
+
 
 
 class NotificationType(str, Enum):
@@ -13,6 +16,7 @@ class NotificationType(str, Enum):
     DONATION = "donation"
     TRANSACTION = "transaction"
     OPERATOR_UPDATE = "operator_update"
+
 
 class NotificationCreator(Enum):
     SYSTEM = "system"

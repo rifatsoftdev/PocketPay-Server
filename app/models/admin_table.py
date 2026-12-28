@@ -1,8 +1,10 @@
+# PocketPay-Server/app/models/admin_table.py
+
 from sqlalchemy import Column, String, Integer, DateTime, Boolean, Enum
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils import utcnow
+from app.utils import TimezoneHelpers
 from admin.enums import AdminRole
 
 
@@ -134,8 +136,8 @@ class AdminTable(Base):
     last_login_at = Column(DateTime(timezone=True), nullable=True)
     last_ip_address = Column(String, nullable=True)
     
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # Relationships
     sessions = relationship(

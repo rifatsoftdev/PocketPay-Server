@@ -1,7 +1,10 @@
+# PocketPay-Server/app/models/cloudinary_history_table.py
+
 from sqlalchemy import Column, String, DateTime, Integer
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class CloudinaryHistory(Base):
@@ -13,5 +16,5 @@ class CloudinaryHistory(Base):
     secure_url = Column(String, nullable=False)
     file_type = Column(String, nullable=False, default="image")
     
-    created_at = Column(DateTime(timezone=True), default=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
     

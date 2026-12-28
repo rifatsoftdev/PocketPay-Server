@@ -1,3 +1,4 @@
+# PocketPay-Server/app/models/sessions_table.py
 
 from sqlalchemy import (
     Column, Integer, String, DateTime, Boolean, ForeignKey
@@ -5,7 +6,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class SessionTable(Base):
@@ -40,8 +42,8 @@ class SessionTable(Base):
     otp_verified = Column(Boolean, default=False, nullable=False)
     is_login = Column(Boolean, default=False, nullable=False)
 
-    last_seen_at = Column(DateTime(timezone=True), default=utcnow)
-    login_at = Column(DateTime(timezone=True), default=utcnow)
+    last_seen_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    login_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
     logout_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationship with AccountTable

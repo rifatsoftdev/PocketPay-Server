@@ -28,7 +28,7 @@ class BillProviderProfileService:
         }
 
     def create_profile(self, payload: BillProviderProfileCreateRequest) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         if self.db.query(BillProviderProfileTable).filter_by(account_id=user.account_id).first():
             raise HTTPException(status_code=409, detail="Bill provider profile already exists for this account")
         if self.db.query(BillProviderProfileTable).filter(
@@ -55,7 +55,7 @@ class BillProviderProfileService:
             raise
 
     def get_profile(self) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         profile = self.db.query(BillProviderProfileTable).filter_by(account_id=user.account_id).first()
         if not profile:
             raise HTTPException(status_code=404, detail="Bill provider profile not found")
@@ -63,7 +63,7 @@ class BillProviderProfileService:
         return GlobalResponse(success=True, message="Bill provider profile fetched", data={"profile": self._serialize(profile)})
 
     def update_profile(self, payload: BillProviderProfileUpdateRequest) -> GlobalResponse:
-        user = UserVerificationService(db=self.db, request=self.request).verify_authorization()
+        user, _ = UserVerificationService(db=self.db, request=self.request).verify_authorization()
         profile = self.db.query(BillProviderProfileTable).filter_by(account_id=user.account_id).first()
         if not profile:
             raise HTTPException(status_code=404, detail="Bill provider profile not found")

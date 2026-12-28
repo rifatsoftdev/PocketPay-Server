@@ -1,3 +1,5 @@
+# PocketPay-Server/tests/test_remaining_api.py
+
 import pytest
 
 
@@ -5,6 +7,15 @@ import pytest
 # admin session. Keep the route list here broad so an unprotected endpoint or a
 # broken auth boundary is caught by the test suite.
 PROTECTED_API_ROUTES = [
+    ("post", "/agent/profile"),
+    ("get", "/agent/profile"),
+    ("patch", "/agent/profile"),
+    ("post", "/merchant/profile"),
+    ("get", "/merchant/profile"),
+    ("patch", "/merchant/profile"),
+    ("post", "/bill-provider/profile"),
+    ("get", "/bill-provider/profile"),
+    ("patch", "/bill-provider/profile"),
     ("get", "/bank/banks"),
     ("post", "/bank/pocket2bank"),
     ("post", "/bank/bank2pocket"),

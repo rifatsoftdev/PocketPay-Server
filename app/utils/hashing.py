@@ -1,9 +1,13 @@
+# PocketPay-Server/app/utils/hashing.py
+
 import hashlib
 import hmac
 
 from passlib.context import CryptContext
 
 from app.constants import ENV
+
+
 
 # Password hashing context
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -14,7 +18,7 @@ MAX_BCRYPT_BYTES = 72
 class Hashing:
     @staticmethod
     def _long_value_hash(value: str) -> str:
-        secret = (ENV.JWT_SECRET_KEY or ENV.JWT_SALT or "pocketpay").encode("utf-8")
+        secret = (ENV.JWT_SECRET_KEY or ENV.JWT_SALT).encode("utf-8")
         digest = hmac.new(secret, value.encode("utf-8"), hashlib.sha256).hexdigest()
         return f"{LONG_VALUE_HASH_PREFIX}{digest}"
 

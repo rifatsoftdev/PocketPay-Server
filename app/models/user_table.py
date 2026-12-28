@@ -1,12 +1,11 @@
+# PocketPay-Server/app/models/user_table.py
+
 from sqlalchemy import Column, ForeignKey, String, DateTime, Boolean, Enum, Integer, Numeric, JSON
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.enums.user_enum import Gender, UserType
-from app.enums import BillCategory, ActivityStatus
-
-from app.utils.helpers import utcnow
-
+from app.enums import Gender, UserType, BillCategory, ActivityStatus
+from app.utils import TimezoneHelpers
 
 
 
@@ -58,8 +57,8 @@ class AccountTable(Base):
         nullable=False
     )
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # Relationship with UserProfileTable for one-to-one mapping between user and profile
     user_profile = relationship(
@@ -220,6 +219,11 @@ class UserProfileTable(Base):
 class AgentProfileTable(Base):
     __tablename__ = "agent_profile"
 
+    agent_id = Column(
+        String,
+        unique=True
+    )
+
     account_id = Column(
         String,
         ForeignKey("user_account.account_id"),
@@ -243,8 +247,8 @@ class AgentProfileTable(Base):
         nullable=True
     )
     
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # Relationship with AccountTable for one-to-one mapping between agent and account
     user_account = relationship(
@@ -255,6 +259,11 @@ class AgentProfileTable(Base):
 
 class MerchantProfileTable(Base):
     __tablename__ = "merchant_profile"
+
+    merchant_id = Column(
+        String,
+        unique=True
+    )
 
     account_id = Column(
         String,
@@ -275,8 +284,8 @@ class MerchantProfileTable(Base):
         nullable=True
     )
     
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # Relationship with AccountTable for one-to-one mapping between merchant and account
     user_account = relationship(
@@ -288,6 +297,11 @@ class MerchantProfileTable(Base):
 class BillProviderProfileTable(Base):
     __tablename__ = "bill_providers_profile"
 
+    biller_id = Column(
+        String,
+        unique=True
+    )
+    
     account_id = Column(
         String,
         ForeignKey("user_account.account_id"),
@@ -324,8 +338,8 @@ class BillProviderProfileTable(Base):
         nullable=False
     )
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     user_account = relationship(
         "AccountTable",

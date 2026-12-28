@@ -1,16 +1,13 @@
+# PocketPay-Server/app/models/configurations_table.py
+
 from sqlalchemy import (
-    Column,
-    String,
-    JSON,
-    DateTime,
-    Boolean,
-    Text,
-    ForeignKey,
-    Index
+    Column, String, JSON, DateTime,
+    Boolean, Text,
 )
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class AppConfigTable(Base):
@@ -62,13 +59,13 @@ class AppConfigTable(Base):
 
     created_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False
     )
 
     updated_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
-        onupdate=utcnow,
+        default=TimezoneHelpers.utcnow,
+        onupdate=TimezoneHelpers.utcnow,
         nullable=False
     )

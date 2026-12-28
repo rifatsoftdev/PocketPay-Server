@@ -12,8 +12,7 @@ from app.models import DevTable, BackupTwoFactorTable, WalletTable, TransactionT
 from app.utils import Generators, TimezoneHelpers
 
 from app.services.auth.user_verification import UserVerificationService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
-# from app.router.websocket_router import check_online_user
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
 class DeveloperServices:

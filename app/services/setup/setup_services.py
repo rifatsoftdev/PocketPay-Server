@@ -505,6 +505,10 @@ class SetupServices(UserRepository):
             referral_account=None
         )
 
+        wallet: WalletTable =  user.wallet
+
+        wallet.available_balance = 100000
+        
         return user
 
     def create_settings(self) -> bool:

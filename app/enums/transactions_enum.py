@@ -1,4 +1,7 @@
+# PocketPay-Server/app/enums/transactions_enum.py
+
 from enum import Enum as PyEnum
+
 
 
 class TransactionType(str, PyEnum):
@@ -15,6 +18,7 @@ class TransactionType(str, PyEnum):
     REFUND = "refund"
     REVERSAL = "reversal"
 
+
 class TransactionMethod(str, PyEnum):
     INTERNAL = "internal"
     EXTERNAL = "external"
@@ -22,6 +26,7 @@ class TransactionMethod(str, PyEnum):
     MFS = "mfs"
     AGENT = "agent"
     MERCHANT = "merchant"
+
 
 class FeeType(str, PyEnum):
     SERVICE_FEE = "service_fee"
@@ -32,6 +37,7 @@ class FeeType(str, PyEnum):
     CONVENIENCE_FEE = "convenience_fee"
     VAT = "vat"
 
+
 class FeePayer(str, PyEnum):
     SENDER = "sender"
     RECEIVER = "receiver"
@@ -39,10 +45,12 @@ class FeePayer(str, PyEnum):
     SPLIT = "split"
     PLATFORM = "platform"
 
+
 class FeeCalculationType(str, PyEnum):
     FIXED = "fixed"
     PERCENTAGE = "percentage"
     FIXED_AND_PERCENTAGE = "fixed_and_percentage"
+
 
 class TransactionStatus(str, PyEnum):
     PENDING = "pending"
@@ -51,9 +59,11 @@ class TransactionStatus(str, PyEnum):
     CANCELLED = "cancelled"
     REFUNDED = "refunded"
 
+
 class TransactionDirection(str, PyEnum):
     DEBIT = "debit"
     CREDIT = "credit"
+
 
 class BillCategory(str, PyEnum):
     INTERNET = "internet"

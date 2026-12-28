@@ -1,9 +1,12 @@
+# PocketPay-Server/app/models/backup_twofactor_table.py
+
 from sqlalchemy import Column, String, DateTime, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
 from app.enums import TwoFactorType
+from app.utils import TimezoneHelpers
+
 
 
 class BackupTwoFactorTable(Base):
@@ -44,8 +47,12 @@ class BackupTwoFactorTable(Base):
         nullable=True
     )
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=TimezoneHelpers.utcnow, 
+        onupdate=TimezoneHelpers.utcnow
+    )
 
     user_account = relationship(
         "AccountTable",

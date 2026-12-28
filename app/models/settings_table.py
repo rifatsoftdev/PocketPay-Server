@@ -1,10 +1,12 @@
+# PocketPay-Server/app/models/settings_table.py
 
 from sqlalchemy import Column, String, DateTime, Boolean, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
 from app.enums import DeviceTheme
+from app.utils import TimezoneHelpers
+
 
 
 class SettingsTable(Base):
@@ -37,13 +39,13 @@ class SettingsTable(Base):
     # Timestamps
     created_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
+        default=TimezoneHelpers.utcnow,
         nullable=False
     )
     updated_at = Column(
         DateTime(timezone=True),
-        default=utcnow,
-        onupdate=utcnow,
+        default=TimezoneHelpers.utcnow,
+        onupdate=TimezoneHelpers.utcnow,
         nullable=False
     )
 

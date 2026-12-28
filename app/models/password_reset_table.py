@@ -1,3 +1,5 @@
+# PocketPay-Server/app/models/password_reset_table.py
+
 from sqlalchemy import (
     Column, Integer, String, DateTime,
     Boolean, ForeignKey
@@ -5,7 +7,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from app.core.db.database import Base
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
+
 
 
 class ResetPasswordTable(Base):
@@ -29,7 +32,7 @@ class ResetPasswordTable(Base):
 
     is_used = Column(Boolean, nullable=False, default=False)
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     used_at = Column(DateTime(timezone=True), nullable=True)
 

@@ -1,9 +1,11 @@
+# PocketPay-Server/app/integrations/email/sendgrid_email.py
 
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
 
-from app.constants import ENV, AnsiColor
+from app.constants import ENV
 from app.core.logger import app_logger
+
 
 
 class SendGridEmail:

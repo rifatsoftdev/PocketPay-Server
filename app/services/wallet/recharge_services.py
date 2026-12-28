@@ -11,7 +11,7 @@ from app.utils import Generators
 
 from app.services.admin.admin_verification import AdminVerificationService
 from app.services.auth.user_verification import UserVerificationService
-from app.services.notification.noticication_services import NotificationServices, NotificationData
+from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.services.transaction.transaction_service import TransactionService
 
 

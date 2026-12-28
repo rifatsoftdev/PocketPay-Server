@@ -1,8 +1,11 @@
+# PocketPay-Server/app/models/country_table.py
+
 from sqlalchemy import Column, ForeignKey, Integer, String, Boolean, DateTime, JSON, Enum
 from sqlalchemy.orm import relationship
+
 from app.core.db.database import Base
 from app.enums import ActivityStatus
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
 
 
 
@@ -41,8 +44,8 @@ class CountryTable(Base):
 
     meta_data = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime(timezone=True), default=utcnow)
-    updated_at = Column(DateTime(timezone=True), onupdate=utcnow)
+    created_at = Column(DateTime(timezone=True), default=TimezoneHelpers.utcnow)
+    updated_at = Column(DateTime(timezone=True), onupdate=TimezoneHelpers.utcnow)
 
     # Relationship with AccountTable
     users = relationship(
