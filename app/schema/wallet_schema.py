@@ -1,7 +1,7 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional
 from decimal import Decimal
 from datetime import datetime
+from pydantic import BaseModel, ConfigDict
+from typing import Optional, List
 
 
 
@@ -35,25 +35,25 @@ class TransactionResponse(BaseModel):
 
 
 # Response Schemas
-# class TransactionHistoryResponse(BaseModel):
-#     transactions: List[TransactionResponse]
-#     pagination: dict
+class TransactionHistoryResponse(BaseModel):
+    transactions: List[TransactionResponse]
+    pagination: dict
 
 
 # Response Schemas
-# class AddMoneyResponse(BaseModel):
-#     transaction_id: str
-#     amount: float
-#     payment_method: str
-#     status: str
-#     created_at: datetime
+class AddMoneyResponse(BaseModel):
+    transaction_id: str
+    amount: float
+    payment_method: str
+    status: str
+    created_at: datetime
 
 
 # Response Schemas
-# class CashOutResponse(BaseModel):
-#     transaction_id: str
-#     amount: float
-#     bank_account: str
-#     bank_name: str
-#     status: str
-#     estimated_completion: datetime 
+class CashOutResponse(BaseModel):
+    transaction_id: str
+    amount: float
+    bank_account: str
+    bank_name: str
+    status: str
+    estimated_completion: datetime 

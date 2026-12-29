@@ -133,7 +133,8 @@ class UserServices:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR,
             )
-    
+
+    # Update User Profile
     def update_profile(
         self,
         full_name: Optional[str] = None,
@@ -143,20 +144,25 @@ class UserServices:
         address: Optional[str] = None,
     ) -> GlobalResponse:
         try:
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-            user: AccountTable = self.request.state.user
+            authenticated_user: AccountTable = getattr(self.request.state, "user", None)
+            if authenticated_user is None:
+                raise HTTPException(status_code=404, detail="User not found")
 
-            
+            # The auth middleware loads request.state.user using its own session.
+            # Re-load the account here so every mutation is tracked by self.db,
+            # the session committed at the end of this method.
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == authenticated_user.account_id
+            ).one_or_none()
+
             if user is None:
                 raise HTTPException(status_code=404, detail="User not found")
 
-            settings: SettingsTable = user.settings
             user_profile: UserProfileTable = user.user_profile
             user_kyc: KYCTable = user.user_kyc
+
+            if user_profile is None:
+                raise HTTPException(status_code=404, detail="User profile not found")
 
             if full_name is not None:
                 user_profile.full_name = full_name
@@ -175,7 +181,7 @@ class UserServices:
 
                 if date_of_birth is not None:
                     user_kyc.date_of_birth = date_of_birth
-
+            
             if profile_picture is not None:
                 app_logger.info(
                     f"profile photo received filename={profile_picture.filename}, content_type={profile_picture.content_type}"
@@ -209,6 +215,7 @@ class UserServices:
                     app_logger.debug(
                         f"cloudinary upload success secure_url={uploaded_url}"
                     )
+                    
                 except Exception as upload_error:
                     app_logger.exception(upload_error)
                     raise HTTPException(
@@ -229,7 +236,7 @@ class UserServices:
                 )
 
             self.db.commit()
-            self.db.refresh(user)
+            self.db.refresh(user_profile)
 
             return GlobalResponse(
                 success=True,
@@ -240,9 +247,11 @@ class UserServices:
             )
         
         except HTTPException:
+            self.db.rollback()
             raise
 
         except Exception as e:
+            self.db.rollback()
             app_logger.exception(e)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

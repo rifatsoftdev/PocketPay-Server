@@ -12,11 +12,7 @@ from app.core.redis.redis_manager import redis_manager
 from app.constants import String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
 from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable
-from app.schema import (
-    GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
-    FCMTokenRequest, AccessTokenRequest, SessionUserResponse, ChangeEmailRequest,
-    ChangePhoneRequest
-)
+from app.schema import *
 from app.utils import Hashing, Generators, TimezoneHelpers, Validator
 
 from app.services.auth.otp_service import OTPService

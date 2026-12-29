@@ -5,7 +5,7 @@ from app.constants import String
 from app.core.logger import app_logger
 from app.models import OfferTable
 from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
-from app.utils.helpers import utcnow
+from app.utils import TimezoneHelpers
 from app.services.admin.admin_verification import AdminVerificationService
 
 
@@ -174,7 +174,7 @@ class OfferServices:
             query = self.db.query(OfferTable)
 
             if not include_expired:
-                query = query.filter(OfferTable.expires_at >= utcnow())
+                query = query.filter(OfferTable.expires_at >= TimezoneHelpers.utcnow())
 
             offers = query.order_by(OfferTable.created_at.desc()).all()
             app_logger.debug("Offer list retrieved: count=%s include_expired=%s", len(offers), include_expired)

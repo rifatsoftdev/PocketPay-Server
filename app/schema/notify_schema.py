@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from app.enums import NotificationType
 
 
+
 class AdminNotifyRequest(BaseModel):
     user_id: str | None = None
     notification_type: NotificationType | None = None

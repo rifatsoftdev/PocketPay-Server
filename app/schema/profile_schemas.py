@@ -4,6 +4,7 @@ from typing import Optional
 from app.enums import BillCategory
 
 
+
 class ProfileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -43,28 +43,6 @@ rifatsoftdev@fedora-linux:~/Projects/PocketPay-Server$ tree
 │   │   ├── user_router.py
 │   │   ├── wallet_router.py
 │   │   └── websocket_router.py
-│   ├── schema
-│   │   ├── auth_schemas.py
-│   │   ├── bank_schema.py
-│   │   ├── bill_schemas.py
-│   │   ├── country_schema.py
-│   │   ├── dev_schema.py
-│   │   ├── donations_schema.py
-│   │   ├── education_schema.py
-│   │   ├── global_schema.py
-│   │   ├── history_schema.py
-│   │   ├── __init__.py
-│   │   ├── notify_schema.py
-│   │   ├── offer_schema.py
-│   │   ├── otp_schema.py
-│   │   ├── profile_schemas.py
-│   │   ├── qr_schema.py
-│   │   ├── recharge_schemas.py
-│   │   ├── session_schema.py
-│   │   ├── settings_schema.py
-│   │   ├── tfa_schema.py
-│   │   ├── user_schemas.py
-│   │   └── wallet_schema.py
 │   ├── services
 │   │   ├── account
 │   │   │   ├── account_service.py

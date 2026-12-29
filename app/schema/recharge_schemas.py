@@ -1,7 +1,7 @@
+from decimal import Decimal
 from pydantic import BaseModel
 from typing import List, Optional
-from datetime import datetime
-from decimal import Decimal
+
 
 
 class MobileRechargeRequest(BaseModel):
@@ -13,7 +13,6 @@ class MobileRechargeRequest(BaseModel):
     reference: Optional[str] = None
 
 
-
 class OperatorResponse(BaseModel):
     operator_id: str
     operator_name: str
@@ -23,7 +22,6 @@ class OperatorResponse(BaseModel):
     model_config = {
         "from_attributes": True
     }
-
 
 
 class NewOperatorRequest(BaseModel):

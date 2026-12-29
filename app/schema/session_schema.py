@@ -4,6 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict
 
 
+
 class SessionUserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

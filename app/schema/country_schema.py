@@ -3,7 +3,6 @@ from typing import Any, Dict, Optional
 
 
 
-
 # Country Out
 class CountryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

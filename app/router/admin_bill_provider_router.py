@@ -9,6 +9,7 @@ from app.schema import GlobalResponse
 from app.services.admin.admin_verification import AdminVerificationService
 
 
+
 admin_bill_provider_router = APIRouter()
 
 
@@ -35,6 +36,10 @@ def _serialize(provider: BillProviderProfileTable) -> dict:
     }
 
 
+
+
+# ==============================================================================
+
 @admin_bill_provider_router.get("")
 def list_bill_provider_requests(request: Request, db: Session = Depends(get_db)):
     _authorize(request, db)
@@ -49,6 +54,10 @@ def list_bill_provider_requests(request: Request, db: Session = Depends(get_db))
         data={"bill_providers": [_serialize(provider) for provider in providers]},
     )
 
+
+
+
+# ==============================================================================
 
 @admin_bill_provider_router.patch("/{account_id}/status")
 def update_bill_provider_status(

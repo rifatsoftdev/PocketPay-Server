@@ -1,9 +1,10 @@
-from pydantic import BaseModel, ConfigDict
-from typing import List, Optional
 from datetime import datetime
 from decimal import Decimal
+from pydantic import BaseModel, ConfigDict
+from typing import List, Optional
 
 from app.enums import BillCategory
+
 
 
 class BillCategoryResponse(BaseModel):
@@ -29,7 +30,6 @@ class PayBillRequest(BaseModel):
     reference: Optional[str] = None
 
 
-
 class BillProviderCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -43,7 +43,6 @@ class BillProviderCreateRequest(BaseModel):
     company_user_id: Optional[str] = None
     min_amount: Optional[float] = None
     max_amount: Optional[float] = None
-
 
 
 class BillProviderResponse(BaseModel):

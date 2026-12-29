@@ -10,8 +10,12 @@ from app.schema import (
 from app.services.education.education_service import EducationService
 
 
+
 admin_education_router = APIRouter()
 
+
+
+# ==============================================================================
 
 @admin_education_router.get("/institutes")
 def admin_list_education_institutes(
@@ -26,6 +30,10 @@ def admin_list_education_institutes(
     )
 
 
+
+
+# ==============================================================================
+
 @admin_education_router.post("/institutes")
 def create_education_institute(
     payload: EducationInstituteCreateRequest,
@@ -34,6 +42,10 @@ def create_education_institute(
 ):
     return EducationService(db=db, request=request).create_institute(payload)
 
+
+
+
+# ==============================================================================
 
 @admin_education_router.patch("/institutes/{institute_id}")
 def update_education_institute(
@@ -45,6 +57,10 @@ def update_education_institute(
     return EducationService(db=db, request=request).update_institute(institute_id, payload)
 
 
+
+
+# ==============================================================================
+
 @admin_education_router.patch("/institutes/{institute_id}/status")
 def set_education_institute_status(
     institute_id: int,
@@ -53,3 +69,7 @@ def set_education_institute_status(
     db: Session = Depends(get_db),
 ):
     return EducationService(db=db, request=request).set_institute_status(institute_id, payload)
+
+
+
+

@@ -1,8 +1,6 @@
-from pydantic import BaseModel, ConfigDict
 from decimal import Decimal
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
-
-
 
 
 

@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from typing import Optional
 
 
+
 # Schemas for Registration
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.enums import OTPMethod, OTPPurpose
 
 
+
 class OTPRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

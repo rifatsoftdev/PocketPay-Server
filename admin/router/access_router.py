@@ -10,10 +10,44 @@ from admin.schema.admin_schema import *
 
 from app.services.admin.admin_services import AdminManagementServices
 from app.services.admin.access_services import AdminAccessServices
+from app.schema.dev_schema import DeveloperAppUpdate, DeveloperReviewRequest
+from app.services.dev.developer_services import DeveloperServices
 
 
 
 admin_access_router = APIRouter()
+
+
+@admin_access_router.get("/developer-requests", response_model=GlobalResponse)
+async def list_developer_requests(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    request_status: Optional[str] = Query(None, pattern="^(pending|approved|rejected|revoked)$"),
+):
+    return DeveloperServices(db=db, background_tasks=background_tasks, request=request).admin_list_developer_requests(request_status)
+
+
+@admin_access_router.patch("/developer-requests/{dev_id}", response_model=GlobalResponse)
+async def edit_developer_request(
+    dev_id: str,
+    payload: DeveloperAppUpdate,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    return DeveloperServices(db=db, background_tasks=background_tasks, request=request).admin_update_developer(dev_id, payload)
+
+
+@admin_access_router.post("/developer-requests/{dev_id}/review", response_model=GlobalResponse)
+async def review_developer_request(
+    dev_id: str,
+    payload: DeveloperReviewRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    return DeveloperServices(db=db, background_tasks=background_tasks, request=request).admin_review_developer(dev_id, payload)
 
 today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
 

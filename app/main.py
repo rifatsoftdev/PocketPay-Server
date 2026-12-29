@@ -1,5 +1,3 @@
-# PocketPay-Server/app/main.py
-
 import os
 
 from contextlib import asynccontextmanager
@@ -22,6 +20,9 @@ from app.middleware import UserAuthMiddleware, AdminAuthMiddleware
 from admin.router.auth_router import admin_auth_router
 from admin.router.access_router import admin_access_router
 
+from app.router.admin_bill_provider_router import admin_bill_provider_router
+from app.router.admin_country_router import admin_country_router
+from app.router.admin_education_router import admin_education_router
 from app.router.agent_router import agent_router
 from app.router.auth_router import auth_router
 from app.router.bank_router import bank_router
@@ -30,22 +31,19 @@ from app.router.bill_router import bill_router
 from app.router.country_router import country_router
 from app.router.dev_router import dev_router
 from app.router.donation_router import donation_router
-from app.router.history_router import history_router
 from app.router.education_router import education_router
-from app.router.admin_education_router import admin_education_router
-from app.router.admin_country_router import admin_country_router
-from app.router.admin_bill_provider_router import admin_bill_provider_router
+from app.router.history_router import history_router
 from app.router.merchant_router import merchant_router
-from app.router.websocket_router import websocket_router
 from app.router.offer_router import offer_router
 from app.router.qr_router import qr_router
 from app.router.recharge_router import recharge_router
-from app.router.template_router import template_router
 from app.router.settings_router import settings_router
+from app.router.template_router import template_router
 from app.router.transaction_fee_router import transaction_fee_router
 from app.router.tfa_router import tfa_router
 from app.router.user_router import user_router
 from app.router.wallet_router import wallet_router
+from app.router.websocket_router import websocket_router
 
 from app.schema import GlobalResponse
 from app.services.setup.setup_services import SetupServices

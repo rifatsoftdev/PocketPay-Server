@@ -11,6 +11,7 @@ from app.services.admin.admin_verification import AdminVerificationService
 from app.utils import Generators
 
 
+
 admin_country_router = APIRouter()
 
 
@@ -45,12 +46,20 @@ def _serialize(country: CountryTable) -> dict:
     }
 
 
+
+
+# ==============================================================================
+
 @admin_country_router.get("")
 def list_countries(request: Request, db: Session = Depends(get_db)):
     _authorize(request, db)
     countries = db.query(CountryTable).order_by(CountryTable.country_name).all()
     return GlobalResponse(success=True, message="Countries fetched", data={"countries": [_serialize(c) for c in countries]})
 
+
+
+
+# ==============================================================================
 
 @admin_country_router.post("")
 def create_country(payload: CountryPayload, request: Request, db: Session = Depends(get_db)):
@@ -66,6 +75,10 @@ def create_country(payload: CountryPayload, request: Request, db: Session = Depe
         raise HTTPException(status_code=409, detail="Country name, code, or ISO already exists")
     return GlobalResponse(success=True, message="Country added", data={"country": _serialize(country)})
 
+
+
+
+# ==============================================================================
 
 @admin_country_router.put("/{country_id}")
 def update_country(country_id: str, payload: CountryPayload, request: Request, db: Session = Depends(get_db)):
@@ -84,6 +97,10 @@ def update_country(country_id: str, payload: CountryPayload, request: Request, d
     return GlobalResponse(success=True, message="Country updated", data={"country": _serialize(country)})
 
 
+
+
+# ==============================================================================
+
 @admin_country_router.patch("/{country_id}/status")
 def set_country_status(country_id: str, payload: CountryStatusPayload, request: Request, db: Session = Depends(get_db)):
     _authorize(request, db)
@@ -94,6 +111,10 @@ def set_country_status(country_id: str, payload: CountryStatusPayload, request: 
     db.commit()
     return GlobalResponse(success=True, message="Country status updated", data={"country": _serialize(country)})
 
+
+
+
+# ==============================================================================
 
 @admin_country_router.delete("/{country_id}")
 def delete_country(country_id: str, request: Request, db: Session = Depends(get_db)):
@@ -110,3 +131,11 @@ def delete_country(country_id: str, request: Request, db: Session = Depends(get_
         db.rollback()
         raise HTTPException(status_code=409, detail="Country is in use and cannot be deleted")
     return GlobalResponse(success=True, message="Country deleted", data={})
+
+
+
+
+
+
+# ==============================================================================
+# ==============================================================================
