@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks
+from fastapi import APIRouter, Depends, Request, Query, BackgroundTasks, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -12,67 +12,6 @@ from app.services.admin.admin_services import AdminManagementServices
 admin_auth_router = APIRouter()
 
 
-
-
-# ==============================================================================
-
-@admin_auth_router.post("/login", response_model=GlobalResponse)
-async def admin_login(
-    payload: AdminLoginRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
-):
-    adminManagementServices = AdminManagementServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-    )
-
-    return adminManagementServices.admin_login(payload=payload)
-
-    
-
-
-# ==============================================================================
-
-@admin_auth_router.post("/logout")
-async def admin_logout(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
-):
-    adminManagementServices = AdminManagementServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request
-    )
-
-    return adminManagementServices.admin_logout()
-
-
-
-
-# ==============================================================================
-
-@admin_auth_router.post("/refresh-access-token", response_model=GlobalResponse)
-async def refresh_admin_token(
-    payload: AdminRefreshTokenRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
-):
-    adminManagementServices = AdminManagementServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-    )
-
-    return adminManagementServices.refresh_admin_token(payload=payload)
-
-
-
-
 # ==============================================================================
 
 @admin_auth_router.get("/profile-data", response_model=GlobalResponse)
@@ -81,15 +20,11 @@ async def get_admin_profile(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+    return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.get_admin_profile()
-
-
+    ).get_admin_profile()
 
 
 # ==============================================================================
@@ -101,15 +36,27 @@ async def update_own_profile(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+    return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.update_own_profile(payload=payload)
+    ).update_own_profile(payload=payload)
 
 
+# ==============================================================================
+
+@admin_auth_router.post("/profile/image", response_model=GlobalResponse)
+async def upload_own_profile_image(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    profile_picture: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    return AdminManagementServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+    ).upload_own_profile_image(profile_picture)
 
 
 # ==============================================================================
@@ -130,12 +77,10 @@ async def create_admin(
     return adminManagementServices.create_admin(payload=payload)
 
 
-
-
 # ==============================================================================
 
-@admin_auth_router.get("/list", response_model=GlobalResponse)
-async def list_admins(
+@admin_auth_router.get("/admins-list", response_model=GlobalResponse)
+async def admins_list(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
@@ -161,8 +106,6 @@ async def list_admins(
     )
 
 
-
-
 # ==============================================================================
 
 @admin_auth_router.put("/{admin_id}", response_model=GlobalResponse)
@@ -172,15 +115,11 @@ async def update_admin(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+   return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.update_admin(admin_id=admin_id)
-
-
+    ).update_admin(admin_id=admin_id)
 
 
 # ==============================================================================
@@ -193,15 +132,11 @@ async def reset_admin_password(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+    return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.reset_admin_password(payload=payload)
-
-
+    ).reset_admin_password(payload=payload)
 
 
 # ==============================================================================
@@ -214,15 +149,11 @@ async def delete_admin(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+    return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.delete_admin(admin_id=admin_id)
-
-
+    ).delete_admin(admin_id=admin_id)
 
 
 # ==============================================================================
@@ -234,16 +165,12 @@ async def change_own_password(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+    return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.change_own_password(payload=payload)
+    ).change_own_password(payload=payload)
     
-
-
 
 # ==============================================================================
 
@@ -254,13 +181,11 @@ async def get_user_details(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    adminManagementServices = AdminManagementServices(
+    return AdminManagementServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return adminManagementServices.get_user_details(user_id=user_id)
+    ).get_user_details(user_id=user_id)
 
     
 

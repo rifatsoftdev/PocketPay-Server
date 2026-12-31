@@ -58,12 +58,16 @@ class ServiceChargeService:
             return Decimal("0.00")
 
         value = Decimal(fee.fee_value or 0)
+        
         if fee.calculation_type == FeeCalculationType.FIXED:
             charge = value
+
         elif fee.calculation_type == FeeCalculationType.PERCENTAGE:
             charge = amount * value / Decimal("100")
+
         elif fee.calculation_type == FeeCalculationType.FIXED_AND_PERCENTAGE:
             charge = value + amount * value / Decimal("100")
+
         else:
             charge = Decimal("0")
 

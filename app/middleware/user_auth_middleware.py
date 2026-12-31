@@ -1,10 +1,9 @@
-# PocketPay-Server/app/middleware/user_auth_middleware.py
-
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.db.database import SessionLocal
+from app.core.logger import app_logger
 from app.constants import AnsiColor, String
 from app.models import AccountTable, SessionTable
 from app.services.auth.user_verification import UserVerificationService
@@ -53,7 +52,7 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
             )
         
         except Exception as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception(exc)
             return JSONResponse(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 content={"detail": String.SERVER_ERROR},

@@ -1,15 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request, Form, BackgroundTasks
+from fastapi import APIRouter, Depends, UploadFile, File, Request, Form, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import date
 
 from app.core.db.database import get_db
-
-from app.constants import AnsiColor, String
+from app.core.rate_limit.policy import DEFAULT_LIMIT
+from app.dependencies.rate_limit import rate_limit
 from app.schema import GlobalResponse, SettingsUserUpdateRequest
-from app.services import UserServices
-
-from app.utils.cloudinary_storage import CloudinaryStorage
+from app.services import UserServices, HistoryServices, SessionServices
 
 
 
@@ -21,63 +19,24 @@ ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"]
 MAX_SIZE = 5 * 1024 * 1024  # 5MB
 
 
-
 # ==============================================================================
 
-@user_router.get("/profile", response_model=GlobalResponse)
+@user_router.get("/profile", response_model=GlobalResponse, dependencies=[Depends(rate_limit(DEFAULT_LIMIT))])
 async def get_profile(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
-    userServices = UserServices(
+    return UserServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return userServices.get_profile()
-
-
-@user_router.patch("/settings", response_model=GlobalResponse)
-async def update_user_settings(
-    payload: SettingsUserUpdateRequest,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    userServices = UserServices(
-        db=db,
-        background_tasks=background_tasks,
-        request=request,
-    )
-    return userServices.update_settings(payload)
-    
-
+    ).get_profile()
 
 
 # ==============================================================================
 
-# @user_router.get("/edit-info", response_model=GlobalResponse)
-# async def edit_info(
-#     request: Request,
-#     background_tasks: BackgroundTasks,
-#     db: Session = Depends(get_db)
-# ):
-#     userServices = UserServices(
-#         db=db,
-#         background_tasks=background_tasks,
-#         request=request,
-#     )
-
-#     return userServices.edit_info()
-
-
-
-
-# ==============================================================================
-
-@user_router.post("/profile/update")
+@user_router.post("/profile/update", dependencies=[Depends(rate_limit(DEFAULT_LIMIT))])
 async def update_profile(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -89,13 +48,11 @@ async def update_profile(
     address: Optional[str] = Form(None),
     profile_picture: Optional[UploadFile] = File(None)
 ):
-    userServices = UserServices(
+    return UserServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return userServices.update_profile(
+    ).update_profile(
         full_name=full_name,
         profile_picture=profile_picture,
         gender=gender,
@@ -104,58 +61,21 @@ async def update_profile(
     )
 
 
-
-
 # ==============================================================================
 
-@user_router.post("/image-upload")
-async def upload_image(
+@user_router.patch("/settings", response_model=GlobalResponse, dependencies=[Depends(rate_limit(DEFAULT_LIMIT))])
+async def update_user_settings(
+    payload: SettingsUserUpdateRequest,
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    file: UploadFile = File(...)
 ):
-    # type check
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail="Only JPG, PNG, WEBP images allowed"
-        )
-
-    # size check
-    file.file.seek(0, 2)
-    size = file.file.tell()
-    file.file.seek(0)
-
-    if size > MAX_SIZE:
-        raise HTTPException(
-            status_code=400,
-            detail="Image size must be under 5MB"
-        )
-
-    try:
-        cloudinaryStorage = CloudinaryStorage(db=db)
-
-        result = cloudinaryStorage.upload_file(
-            file_path=file.file,
-            public_id=f"{file.filename}",
-            file_type="image"
-        )
-
-        return GlobalResponse(
-            success=True,
-            message="Image uploaded successfully",
-            data={
-                "img_url": result["secure_url"],
-            }
-        )
-
-    except Exception as e:
-        print(f"{AnsiColor.RED}ERROR{AnsiColor.RESET}:     {e}")
-        raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-
-
-
+    return UserServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+    ).update_settings(payload)
+    
 
 # ==============================================================================
 
@@ -173,13 +93,11 @@ async def totp_enable(
     back_image: UploadFile = File(...),
     user_face_image: UploadFile = File(...)
 ):
-    userServices = UserServices(
+    return UserServices(
         db=db,
         background_tasks=background_tasks,
         request=request,
-    )
-
-    return userServices.kyc_submit(
+    ).kyc_submit(
         document_type=document_type,
         date_of_birth=date_of_birth,
         user_gender=user_gender,
@@ -189,6 +107,56 @@ async def totp_enable(
         user_face_image=user_face_image
     )
 
+
+# ==============================================================================
+
+@user_router.get("/all-transactions")
+async def all_transactions(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    historyServices = HistoryServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request
+    )
+
+    return historyServices.all_transactions()
+
+
+# ==============================================================================
+
+@user_router.get("/all-notifications")
+async def all_notifications(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    historyServices = HistoryServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+    )
+    
+    return historyServices.all_notifications()
+
+
+# ==============================================================================
+
+@user_router.get("/all-session")
+async def all_notifications(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    sessionServices = SessionServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request,
+    )
+    
+    return sessionServices.all_session()
 
 
 

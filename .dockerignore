@@ -1,2 +1,6 @@
 # Firebase Credentials
 credentials/
+# Frontend dependencies and generated bundles
+admin-panel/node_modules/
+admin-panel/dist/
+static/admin/

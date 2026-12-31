@@ -1,52 +1,101 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, BackgroundTasks, Query, Request
 from sqlalchemy.orm import Session
+from typing import List, Optional
 
 from app.core.db.database import get_db
 from app.schema import (
-    BillProviderProfileCreateRequest,
-    BillProviderProfileUpdateRequest,
-    GlobalResponse,
+    BillProviderCreateRequest,
+    PayBillRequest,
+    BillHistoryRequest,
+    BillTransactionDetailsRequest
 )
-from app.services.account.billproviderprofile_service import BillProviderProfileService
+from app.services.wallet.bill_services import BillServices
 
 
-bill_provider_router = APIRouter()
 
-
-# ==============================================================================
-
-@bill_provider_router.post(
-    "/profile",
-    response_model=GlobalResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_bill_provider_profile(
-    payload: BillProviderProfileCreateRequest,
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    return BillProviderProfileService(db=db, request=request).create_profile(payload)
+bill_router = APIRouter()
 
 
 # ==============================================================================
+# Bill Providers User API
+# ==============================================================================
 
-@bill_provider_router.get("/profile", response_model=GlobalResponse)
-def get_bill_provider_profile(
-    request: Request,
-    db: Session = Depends(get_db),
+@bill_router.get("/providers")
+async def get_bill_providers(
+    category: Optional[str] = None,
+    status: Optional[str] = None,
+    search: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db)
 ):
-    return BillProviderProfileService(db=db, request=request).get_profile()
+    bill_service = BillServices(
+        db=db,
+        background_tasks=None,
+        request=None,
+    )
+    
+    return bill_service.get_bill_providers(
+        category=category,
+        status=status,
+        search=search,
+        page=page,
+        limit=limit
+    )
+
+
+@bill_router.get("/providers/{category}")
+async def get_bill_categories(
+    category: str, 
+    db: Session = Depends(get_db)
+):
+    bill_service = BillServices(
+        db=db,
+        background_tasks=None,
+        request=None
+    )
+    return bill_service.get_bill_categories(category=category)
+
+
+@bill_router.post("/pay-bill")
+async def pay_bill(
+    request: PayBillRequest,
+    request_info: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
+    bill_service = BillServices(
+        db=db,
+        background_tasks=background_tasks,
+        request=request_info,
+    )
+    
+    return bill_service.pay_bill(request=request)
+
+
 
 
 # ==============================================================================
+# Bill Providers Admin API
+# ==============================================================================
 
-@bill_provider_router.patch("/profile", response_model=GlobalResponse)
-def update_bill_provider_profile(
-    payload: BillProviderProfileUpdateRequest,
-    request: Request,
-    db: Session = Depends(get_db),
+@bill_router.post("/new-provider")
+async def add_bill_provider(
+    request: BillProviderCreateRequest, 
+    request_info: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
 ):
-    return BillProviderProfileService(db=db, request=request).update_profile(payload)
+    bill_service = BillServices(
+        db=db, 
+        background_tasks=background_tasks, 
+        request=request_info,
+    )
+
+    return bill_service.add_bill_provider(request=request)
 
 
+
+
+# ==============================================================================
 # ==============================================================================

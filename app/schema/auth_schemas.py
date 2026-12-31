@@ -28,7 +28,7 @@ class RegistrationOTPResendRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     registration_id: str
-    method: str  # email or sms
+    channel: str  # email or sms
 
 
 # Schemas for Google Login

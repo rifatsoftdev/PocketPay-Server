@@ -1,8 +1,8 @@
 from typing import Any, Dict
 
+from pathlib import Path
 from fastapi import APIRouter, Body, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.db.database import get_db
@@ -16,7 +16,7 @@ from app.schema import GlobalResponse
 
 settings_router = APIRouter()
 
-templates = Jinja2Templates(directory="templates")
+ADMIN_INDEX = Path("static/admin/index.html")
 # admin_auth = AdminAuth(db=None) # Initialize with None, will be used in dependencies
 
 
@@ -24,20 +24,9 @@ templates = Jinja2Templates(directory="templates")
 @settings_router.get("", response_class=HTMLResponse)
 @settings_router.get("/", response_class=HTMLResponse)
 async def settings_page(request: Request):
-    access_token = request.cookies.get("admin_access_token")
-
-    if not access_token:
-        return RedirectResponse("/admin/login")
-
-    request.headers.__dict__["_list"].append(
-        (b"authorization", f"Bearer {access_token}".encode())
-    )
-    return templates.TemplateResponse(
-        request=request,
-        name="settings_manager.html",
-        context={}
-    )
-
+    if not ADMIN_INDEX.is_file():
+        return HTMLResponse("Admin frontend build is missing. Run npm install && npm run build in admin-frontend.", status_code=503)
+    return FileResponse(ADMIN_INDEX, media_type="text/html")
 
 
 @settings_router.get("/settings", response_class=HTMLResponse)

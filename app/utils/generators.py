@@ -74,6 +74,10 @@ class Generators:
     def generate_token_id() -> str:
         return str(uuid.uuid4())
 
+    @staticmethod
+    def generate_card_id() -> str:
+        return str(uuid.uuid4())
+
 
 
 # if __name__ == "__main__":

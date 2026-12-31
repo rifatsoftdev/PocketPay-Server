@@ -19,6 +19,7 @@ from app.services.auth.user_verification import UserVerificationService
 from app.services.transaction.transaction_service import TransactionService
 
 
+
 class EducationService:
     def __init__(self, db: Session, request: Request = None, background_tasks: BackgroundTasks = None):
         self.db = db
@@ -46,6 +47,7 @@ class EducationService:
         query = self.db.query(EducationInstituteTable)
         if not include_inactive:
             query = query.filter(EducationInstituteTable.status == ActivityStatus.ACTIVE)
+            
         if search:
             term = f"%{search.strip()}%"
             query = query.filter(
@@ -192,3 +194,14 @@ class EducationService:
             raise HTTPException(status_code=404, detail="Education institute not found")
 
         return institute
+
+
+class EducationServiceAdmin:
+    def __init__(self, db: Session, request: Request = None, background_tasks: BackgroundTasks = None):
+        self.db = db
+        self.request = request
+        self.background_tasks = background_tasks
+
+
+
+

@@ -43,11 +43,13 @@ def _serialize(provider: BillProviderProfileTable) -> dict:
 @admin_bill_provider_router.get("")
 def list_bill_provider_requests(request: Request, db: Session = Depends(get_db)):
     _authorize(request, db)
+
     providers = (
         db.query(BillProviderProfileTable)
         .order_by(BillProviderProfileTable.created_at.desc())
         .all()
     )
+    
     return GlobalResponse(
         success=True,
         message="Bill provider requests fetched",
@@ -78,6 +80,7 @@ def update_bill_provider_status(
     provider.status = payload.status
     db.commit()
     db.refresh(provider)
+
     return GlobalResponse(
         success=True,
         message="Bill provider status updated",

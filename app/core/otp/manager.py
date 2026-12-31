@@ -1,18 +1,13 @@
 
-import hashlib
-import hmac
-import secrets
-
 from dataclasses import dataclass
 
 from .exceptions import (
-    OTPExpired,
-    OTPInvalid,
-    OTPLocked,
-    OTPBlocked,
-    OTPResendCooldown,
+    OTPExpired, OTPInvalid, OTPLocked,
+    OTPBlocked, OTPResendCooldown,
 )
 from app.core.redis import redis_manager
+from app.utils import Hashing
+
 
 
 @dataclass
@@ -25,7 +20,6 @@ class OTPManager:
 
     def __init__(
         self,
-        secret: str,
         expiry: int = 300,
         max_attempts: int = 5,
         base_wait: int = 10,
@@ -33,13 +27,13 @@ class OTPManager:
         attempt_ttl: int = 900,
         resend_cooldown: int = 60,
     ):
-        self.secret = secret.encode()
         self.expiry = expiry
         self.max_attempts = max_attempts
         self.base_wait = base_wait
         self.max_wait = max_wait
         self.attempt_ttl = attempt_ttl
         self.resend_cooldown = resend_cooldown
+        self.redis = redis_manager
 
     def _keys(self, account_id: str, purpose: str):
         identity = f"{account_id}:{purpose}"
@@ -50,15 +44,6 @@ class OTPManager:
             f"otp:lock:{identity}",
             f"otp:cooldown:{identity}",
         )
-
-    def _hash(self, account_id: str, purpose: str, code: str):
-        message = f"{account_id}:{purpose}:{code}".encode()
-
-        return hmac.new(
-            self.secret,
-            message,
-            hashlib.sha256
-        ).hexdigest()
 
     # Atomic OTP generation and storage
     ISSUE_SCRIPT = """
@@ -90,7 +75,7 @@ class OTPManager:
 
     local attempts = tonumber(redis.call('GET', KEYS[2]) or 0)
 
-    if attempts >= tonumber(ARGV[3]) then
+    if attempts >= tonumber(ARGV[4]) then
         return {-2, redis.call('TTL', KEYS[2]), attempts}
     end
 
@@ -100,26 +85,32 @@ class OTPManager:
         return {-1, math.ceil(lock / 1000), attempts}
     end
 
-    if otp == ARGV[1] then
-        redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+    if otp ~= ARGV[1] then
+        return {0, 0, 0}
+    end
+
+    if ARGV[2] == '1' then
+        if ARGV[3] == '1' then
+            redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+        end
         return {1, 0, attempts}
     end
 
     attempts = redis.call('INCR', KEYS[2])
 
     if attempts == 1 then
-        redis.call('EXPIRE', KEYS[2], ARGV[4])
+        redis.call('EXPIRE', KEYS[2], ARGV[5])
     end
 
-    if attempts >= tonumber(ARGV[3]) then
+    if attempts >= tonumber(ARGV[4]) then
         local remaining = redis.call('PTTL', KEYS[1])
         redis.call('SET', KEYS[3], '1', 'PX', remaining)
         return {-2, math.ceil(remaining / 1000), attempts}
     end
 
     local wait = math.min(
-        tonumber(ARGV[5]) * (2 ^ (attempts - 1)),
-        tonumber(ARGV[6])
+        tonumber(ARGV[6]) * (2 ^ (attempts - 1)),
+        tonumber(ARGV[7])
     )
 
     redis.call('SET', KEYS[3], '1', 'EX', wait)
@@ -127,26 +118,21 @@ class OTPManager:
     return {0, wait, attempts}
     """
 
-    async def generate(
+    async def store_otp(
         self,
         account_id: str,
         purpose: str,
-        digits: int = 6,
+        code: str,
     ) -> OTPResult:
 
         if not account_id or not purpose:
             raise ValueError("account_id and purpose are required")
 
-        if not 4 <= digits <= 8:
-            raise ValueError("OTP digits must be between 4 and 8")
-
-        code = str(secrets.randbelow(10 ** digits)).zfill(digits)
-
         otp_key, attempts_key, lock_key, cooldown_key = self._keys(
             account_id, purpose
         )
 
-        hashed = self._hash(account_id, purpose, code)
+        hashed = Hashing.create_hash(code)
 
         result = await self.redis.eval(
             self.ISSUE_SCRIPT,
@@ -179,13 +165,18 @@ class OTPManager:
         account_id: str,
         purpose: str,
         code: str,
+        consume: bool = True,
     ) -> bool:
 
         otp_key, attempts_key, lock_key, _ = self._keys(
             account_id, purpose
         )
 
-        hashed = self._hash(account_id, purpose, code)
+        stored_hash = await self.redis.get(otp_key)
+        if stored_hash is None:
+            raise OTPExpired()
+
+        is_valid = Hashing.verify_otp(code, stored_hash)
 
         result = await self.redis.eval(
             self.VERIFY_SCRIPT,
@@ -193,8 +184,9 @@ class OTPManager:
             otp_key,
             attempts_key,
             lock_key,
-            hashed,
-            self.expiry,
+            stored_hash,
+            "1" if is_valid else "0",
+            "1" if consume else "0",
             self.max_attempts,
             self.attempt_ttl,
             self.base_wait,
@@ -219,3 +211,9 @@ class OTPManager:
             attempts=attempts,
             retry_after=retry_after,
         )
+
+    async def delete_otp(self, account_id: str, purpose: str) -> None:
+        otp_key, attempts_key, lock_key, _ = self._keys(account_id, purpose)
+        await self.redis.delete(otp_key)
+        await self.redis.delete(attempts_key)
+        await self.redis.delete(lock_key)

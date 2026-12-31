@@ -1,35 +1,15 @@
-import os, json
-
-from datetime import datetime, timezone
 from fastapi import BackgroundTasks, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 from decimal import Decimal
 
 from app.core.logger import app_logger
-from app.constants import AnsiColor, String
-from app.utils import Generators, Helpers, TimezoneHelpers
-from app.enums import ActivityStatus, TransactionMethod, TransactionDirection, TransactionStatus, TransactionType
-from app.models import MobileOperatorTable, TransactionTable, AccountTable, WalletTable
-from app.schema import GlobalResponse, MobileRechargeRequest, SendMoneyRequest
-
+from app.constants import String
+from app.enums import TransactionType
+from app.models import TransactionTable, AccountTable, WalletTable
+from app.schema import GlobalResponse, SendMoneyRequest
 from app.services.transaction.transaction_service import TransactionService
-from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
-from app.services.transaction.service_charge import ServiceChargeService
 
-
-class BalanceData:
-    def __init__(self, balance: str, currency: str, last_updated: str):
-        self.balance: str = balance
-        self.currency: str = currency
-        self.last_updated: str = last_updated
-
-
-class ServiceChargeData:
-    def __init__(self, amount: Decimal, charge: Decimal, total: Decimal):
-        self.amount = amount
-        self.charge = charge
-        self.total = total
 
 
 class WalletService:

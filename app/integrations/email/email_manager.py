@@ -3,6 +3,7 @@
 from app.integrations.email.resend_email import ResendEmail
 from app.integrations.email.sendgrid_email import SendGridEmail
 from app.integrations.email.smtp_email import SMTPEmail
+from app.constants import ENV
 
 
 
@@ -40,9 +41,7 @@ class EmailManager:
         body: str
     ) -> bool:
 
-        provider = "smtp"
-
-        email = self.factory.get_provider(provider)
+        email = self.factory.get_provider(ENV.EMAIL_PROVIDER)
 
         return email.send_email(
             to_email=email_address,

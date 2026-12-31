@@ -1,5 +1,3 @@
-import dotenv
-
 from fastapi import APIRouter, Depends, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 
@@ -10,10 +8,6 @@ from app.schema.donations_schema import DonationsRequest, DonationOrgRequest, Do
 
 
 donation_router = APIRouter()
-dotenv.load_dotenv()
-
-
-
 
 
 # ==============================================================================

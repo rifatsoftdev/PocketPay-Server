@@ -128,7 +128,12 @@ PROTECTED_API_BODIES = {
         "operator_name": "Test operator",
         "country_code": "+88",
         "logo_url": "https://example.com/operator.png",
-        "operator_api": "https://example.com/api",
+        "configuration": {
+            "provider_name": "Test provider",
+            "api_base_url": "https://example.com",
+            "api_endpoint": "/api",
+            "authentication_type": "none",
+        },
     },
     "/recharge/deactivate-operator": {
         "user_id": "admin-1",

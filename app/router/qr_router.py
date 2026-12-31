@@ -9,24 +9,25 @@ from decimal import Decimal
 from typing import Optional
 
 from app.core.db.database import get_db
+from app.core.logger import app_logger
 from app.models import (
-    AccountTable,
-    AgentProfileTable,
-    BillProviderProfileTable,
-    MerchantProfileTable,
+    AccountTable, AgentProfileTable,
+    BillProviderProfileTable, MerchantProfileTable,
     UserProfileTable,
 )
 from app.schema.qr_schema import (
-    AgentQRRequest,
-    BillerQRRequest,
-    MerchantQRRequest,
-    TypedQRRequest,
+    AgentQRRequest, BillerQRRequest,
+    MerchantQRRequest, TypedQRRequest,
 )
 from app.services.qr.qr_card import render_qr_card
 
 
+
 qr_router = APIRouter()
 
+
+
+# ==============================================================================
 
 @qr_router.post("/generate-qr/typed")
 async def generate_typed_qr_api(
@@ -87,6 +88,9 @@ async def generate_typed_qr_api(
 
 
 
+
+# ==============================================================================
+
 @qr_router.get("/generate-qr")
 async def generate_qr_api(
     request: Request,
@@ -126,7 +130,7 @@ async def generate_qr_api(
         raise
 
     except Exception as exc:
-        print(f"QR generation failed: {exc}")
+        app_logger.exception(f"QR generation failed: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="QR generation failed",

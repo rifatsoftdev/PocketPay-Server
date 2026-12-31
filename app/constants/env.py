@@ -59,6 +59,7 @@ class ENV:
     SMTP_EMAIL_USE_SSL: bool = bool(os.getenv("SMTP_EMAIL_USE_SSL"))
 
     # Resend Configuration
+    EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "resend").strip().lower()
     RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", None)
     RESEND_SENDER_EMAIL: str = os.getenv("RESEND_SENDER_EMAIL")
 
@@ -71,9 +72,10 @@ class ENV:
     # Server Version Configuration
     SERVER_VERSION: str = os.getenv("SERVER_VERSION")
     SERVER_DEBUG: bool = bool(os.getenv("SERVER_DEBUG"))
-    ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS")
+    SERVER_ALLOW_HEADERS: dict = os.getenv("SERVER_ALLOW_HEADERS").split(",")
+    SERVER_ALLOWED_ORIGINS: dict = os.getenv("SERVER_ALLOWED_ORIGINS").split(",")
     SERVER_LOG_DIR: str = os.getenv("SERVER_LOG_DIR", "")
-    LOG_LEVEL: str = os.getenv("LOG_LEVEL")
+    SERVER_LOG_LEVEL: str = os.getenv("SERVER_LOG_LEVEL")
 
     # Sendgrid Configuration
     SENDGRID_SENDER_EMAIL: str = os.getenv("SENDGRID_SENDER_EMAIL")

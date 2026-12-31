@@ -5,6 +5,7 @@ from app.core.logger import app_logger
 from app.models import AppConfigTable
 
 
+
 def require_setting_enabled(
     db: Session,
     category: str,
@@ -17,8 +18,10 @@ def require_setting_enabled(
         AppConfigTable.key == category,
         AppConfigTable.is_active.is_(True),
     ).first()
+
     values = config.value if config and isinstance(config.value, dict) else {}
     enabled = values.get(setting, default)
+    
     if enabled is False:
         app_logger.warning("Application feature blocked by settings: category=%s setting=%s", category, setting)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)

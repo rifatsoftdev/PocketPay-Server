@@ -1,5 +1,3 @@
-# PocketPay-Server/app/models/education_institute_table.py
-
 from sqlalchemy import Column, DateTime, Enum, Integer, JSON, Numeric, String
 
 from app.core.db.database import Base

@@ -51,6 +51,10 @@ class RedisManager:
     async def delete(self, key: str) -> int:
         return await self.redis.delete(key)
 
+    # Execute an atomic Redis Lua script.
+    async def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> Any:
+        return await self.redis.eval(script, numkeys, *keys_and_args)
+
     # Check existence
     async def exists(self, key: str) -> bool:
         return bool(self.redis.exists(key))

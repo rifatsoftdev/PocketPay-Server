@@ -2,20 +2,23 @@
 from datetime import timedelta
 
 from fastapi import BackgroundTasks, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from typing import List
 
 from app.core.logger import app_logger
 from app.core.redis.redis_manager import redis_manager
+from app.core.otp.exceptions import OTPBlocked, OTPError, OTPExpired, OTPInvalid, OTPLocked, OTPResendCooldown
+from app.core.otp.manager import OTPManager
 
 from app.constants import String, ENV
 from app.enums import NotificationType, OTPMethod, OTPPurpose
-from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable
+from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable, AdminTable
 from app.schema import *
+from admin.schema.admin_schema import *
 from app.utils import Hashing, Generators, TimezoneHelpers, Validator
 
-from app.services.auth.otp_service import OTPService
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
 from app.services.auth.auth_settings import require_login_enabled
@@ -23,20 +26,35 @@ from app.services.notification.notification_services import NotificationServices
 
 
 
-class AccountServices(OTPService, UserRepository):
+class AccountServices(UserRepository):
     def __init__(
         self,
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
     ):
-        OTPService.__init__(
-            self,
-            db=db,
-            background_tasks=background_tasks,
-            request=request,
-        )
+        self.background_tasks = background_tasks
+        self.request = request
         UserRepository.__init__(self, db)
+        self.otp_manager = OTPManager(
+            expiry=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
+        )
+
+    @staticmethod
+    def _otp_http_exception(exc: OTPError) -> HTTPException:
+        if isinstance(exc, OTPExpired):
+            return HTTPException(status_code=400, detail="OTP expired or was not requested")
+        
+        if isinstance(exc, OTPInvalid):
+            return HTTPException(status_code=400, detail=String.INVALID_OTP)
+        
+        if isinstance(exc, (OTPBlocked, OTPLocked, OTPResendCooldown)):
+            return HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Please wait {exc.retry_after} seconds before trying again",
+            )
+        
+        return HTTPException(status_code=400, detail="OTP request failed")
 
     @staticmethod
     def _normalize_tfa_method(method_type) -> str:
@@ -52,6 +70,7 @@ class AccountServices(OTPService, UserRepository):
             return f"***@{domain}"
 
         visible_count = 2 if len(local_part) > 2 else 1
+
         return f"{local_part[:visible_count]}***@{domain}"
 
     @staticmethod
@@ -63,6 +82,7 @@ class AccountServices(OTPService, UserRepository):
             return "*" * len(phone_number)
 
         visible_prefix = min(4, len(phone_number) - 2)
+
         return f"{phone_number[:visible_prefix]}{'*' * (len(phone_number) - visible_prefix - 2)}{phone_number[-2:]}"
 
     def _masked_tfa_destination(self, method_type: str, method: BackupTwoFactorTable, user: AccountTable) -> str | None:
@@ -73,12 +93,14 @@ class AccountServices(OTPService, UserRepository):
 
         if method_type == "sms":
             phone_number = delivery_address or f"{user.country_code or ''}{user.phone_number or ''}" or None
+            
             return self._mask_phone(phone_number)
 
         return None
 
     def _contact_change_user(self) -> AccountTable:
         request_user = getattr(self.request.state, "user", None)
+        
         if not request_user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
 
@@ -88,8 +110,10 @@ class AccountServices(OTPService, UserRepository):
         user = self.db.query(AccountTable).filter(
             AccountTable.account_id == request_user.account_id
         ).first()
+
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=String.USER_NOT_LOGIN)
+        
         return user
 
     @staticmethod
@@ -102,6 +126,7 @@ class AccountServices(OTPService, UserRepository):
             AccountTable.email_address.ilike(email_address),
             AccountTable.account_id != account_id,
         ).first()
+        
         if existing:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email address is already in use")
 
@@ -116,9 +141,14 @@ class AccountServices(OTPService, UserRepository):
             self._check_email_available(new_email, user.account_id)
 
             otp: str = Generators.generate_otp()
+            await self.otp_manager.store_otp(
+                account_id=user.account_id,
+                purpose=OTPPurpose.CHANGE_EMAIL.value,
+                code=otp,
+            )
             await redis_manager.set(
                 key=f"account_contact_change:{user.account_id}:email",
-                value={"otp": otp, "new_email_address": new_email},
+                value={"new_email_address": new_email},
                 expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
             )
 
@@ -151,6 +181,9 @@ class AccountServices(OTPService, UserRepository):
         except HTTPException:
             raise
 
+        except OTPError as exc:
+            raise self._otp_http_exception(exc) from exc
+
         except Exception as e:
             self.db.rollback()
             app_logger.exception("Email change request failed")
@@ -165,12 +198,17 @@ class AccountServices(OTPService, UserRepository):
             if not challenge:
                 raise HTTPException(status_code=400, detail="Email change code expired or was not requested")
 
-            if challenge.get("otp") != otp:
-                raise HTTPException(status_code=400, detail=String.INVALID_OTP)
+            await self.otp_manager.verify(
+                account_id=user.account_id,
+                purpose=OTPPurpose.CHANGE_EMAIL.value,
+                code=otp,
+                consume=False,
+            )
 
             new_email = challenge.get("new_email_address")
             if not new_email:
                 await redis_manager.delete(key)
+                await self.otp_manager.delete_otp(user.account_id, OTPPurpose.CHANGE_EMAIL.value)
                 raise HTTPException(status_code=400, detail="Email change request is invalid")
             self._check_email_available(new_email, user.account_id)
 
@@ -179,6 +217,7 @@ class AccountServices(OTPService, UserRepository):
             self.db.commit()
             self.db.refresh(user)
             await redis_manager.delete(key)
+            await self.otp_manager.delete_otp(user.account_id, OTPPurpose.CHANGE_EMAIL.value)
             app_logger.info("Account email changed: account_id=%s", user.account_id)
 
             if previous_email:
@@ -212,6 +251,9 @@ class AccountServices(OTPService, UserRepository):
 
         except HTTPException:
             raise
+
+        except OTPError as exc:
+            raise self._otp_http_exception(exc) from exc
 
         except Exception as e:
             self.db.rollback()
@@ -248,9 +290,14 @@ class AccountServices(OTPService, UserRepository):
                 raise HTTPException(status_code=400, detail="New phone number matches the current phone number")
 
             otp = Generators.generate_otp()
+            await self.otp_manager.store_otp(
+                account_id=user.account_id,
+                purpose="change_phone",
+                code=otp,
+            )
             await redis_manager.set(
                 key=f"account_contact_change:{user.account_id}:phone",
-                value={"otp": otp, "phone_number": phone_number, "country_code": country_code},
+                value={"phone_number": phone_number, "country_code": country_code},
                 expire=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
             )
 
@@ -283,6 +330,9 @@ class AccountServices(OTPService, UserRepository):
         except HTTPException:
             raise
 
+        except OTPError as exc:
+            raise self._otp_http_exception(exc) from exc
+
         except Exception as e:
             self.db.rollback()
             app_logger.exception("Phone change request failed")
@@ -297,14 +347,19 @@ class AccountServices(OTPService, UserRepository):
             if not challenge:
                 raise HTTPException(status_code=400, detail="Phone change code expired or was not requested")
 
-            if challenge.get("otp") != otp:
-                raise HTTPException(status_code=400, detail=String.INVALID_OTP)
+            await self.otp_manager.verify(
+                account_id=user.account_id,
+                purpose="change_phone",
+                code=otp,
+                consume=False,
+            )
 
             phone_number = challenge.get("phone_number")
             country_code = challenge.get("country_code")
 
             if not phone_number or not country_code:
                 await redis_manager.delete(key)
+                await self.otp_manager.delete_otp(user.account_id, "change_phone")
                 raise HTTPException(status_code=400, detail="Phone change request is invalid")
 
             duplicate = self.db.query(AccountTable).filter(
@@ -319,6 +374,7 @@ class AccountServices(OTPService, UserRepository):
             self.db.commit()
             self.db.refresh(user)
             await redis_manager.delete(key)
+            await self.otp_manager.delete_otp(user.account_id, "change_phone")
 
             NotificationServices(
                 db=self.db,
@@ -351,6 +407,9 @@ class AccountServices(OTPService, UserRepository):
 
         except HTTPException:
             raise
+
+        except OTPError as exc:
+            raise self._otp_http_exception(exc) from exc
 
         except Exception as exc:
             self.db.rollback()
@@ -533,29 +592,33 @@ class AccountServices(OTPService, UserRepository):
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
             platform: str = self.request.headers.get("X-Platform")
-            user: AccountTable = self.request.state.user
+            authenticated_user: AccountTable = getattr(self.request.state, "user", None)
+            authenticated_session: SessionTable = getattr(self.request.state, "session", None)
             fcm_token: str = payload.fcm_token
 
-
-            # find db
-            existing: SessionTable = self.db.query(SessionTable).filter(
-                SessionTable.account_id == user.account_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.device_name == device_name,
-                SessionTable.device_type == device_type,
-                SessionTable.platform == platform,
-            ).first()
-
-            if (not existing):
+            if not authenticated_user or not authenticated_session:
                 raise HTTPException(
                     status_code=404,
                     detail=String.SESSION_NOT_FOUND
                 )
 
-            existing.fcm_token = fcm_token
+            # Auth middleware owns a separate SQLAlchemy session. Reload the
+            # authenticated session into this service's session before updating it.
+            session = self.db.query(SessionTable).filter(
+                SessionTable.session_id == authenticated_session.session_id,
+                SessionTable.account_id == authenticated_user.account_id,
+            ).one_or_none()
+            
+            if session is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=String.SESSION_NOT_FOUND
+                )
+
+            session.fcm_token = fcm_token
             self.db.commit()
-            self.db.refresh(existing)
-            app_logger.info("FCM token updated: account_id=%s", user.account_id)
+            self.db.refresh(session)
+            app_logger.info("FCM token updated: account_id=%s", authenticated_user.account_id)
 
             return GlobalResponse(
                 success=True,
@@ -730,4 +793,194 @@ class AccountServices(OTPService, UserRepository):
             #     )
 
 
+class AccountServicesAdmin():
+    def __init__(
+        self,
+        db: Session,
+        background_tasks: BackgroundTasks,
+        request: Request,
+    ):
+        self.db = db
+        self.background_tasks = background_tasks
+        self.request = request
+        self.otp_manager = OTPManager(
+            expiry=ENV.JWT_OTP_TOKEN_EXPIRE_MIN * 60,
+        )
 
+    def admin_logout(
+        self
+    ) -> GlobalResponse:
+        try:
+            authorization: str = self.request.headers.get("Authorization")
+            user_agent: str = self.request.headers.get("User-Agent")
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            admin: AdminTable = self.request.state.admin
+
+
+            session: SessionTable = self.db.query(SessionTable).filter(
+                SessionTable.admin_id == admin.admin_id,
+                SessionTable.device_uuid == device_uuid,
+                SessionTable.device_name == device_name,
+                SessionTable.device_type == device_type,
+                SessionTable.platform == platform,
+            ).first()
+
+            if session:
+                session.logout_at = datetime.now(timezone.utc)
+                session.is_login = False
+                self.db.commit()
+            app_logger.info("Admin logout completed: admin_id=%s", admin.admin_id)
+
+            # 2️⃣ Response + cookie clear
+            response = JSONResponse({
+                "success": True,
+                "message": "Logged out successfully"
+            })
+
+            response.delete_cookie("admin_access_token")
+            response.delete_cookie("admin_refresh_token")
+
+            return response
+        
+        except HTTPException:
+            raise
+        
+        except Exception as e:
+            app_logger.exception("Admin logout failed")
+            raise HTTPException(status_code=500, detail="Internal server error")
+            
+    def refresh_access_token(
+        self,
+        payload: AdminRefreshTokenRequest
+    ) -> GlobalResponse:
+        try:
+            device_uuid: str = self.request.headers.get("X-Device-UUID")
+            device_name: str = self.request.headers.get("X-Device-Name")
+            device_type: str = self.request.headers.get("X-Device-Type")
+            platform: str = self.request.headers.get("X-Platform")
+            refresh_token = payload.refresh_token
+
+            if not refresh_token:
+                raise HTTPException(status_code=400, detail="Refresh token is required")
+            
+            if not all((device_uuid, device_name, device_type, platform)):
+                raise HTTPException(status_code=401, detail="Device headers are required")
+
+            token_service = TokenService()
+            token_payload = token_service.decode_token(refresh_token)
+
+            if not token_payload:
+                raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+
+            if token_payload.get("type") != "refresh":
+                raise HTTPException(status_code=401, detail="Invalid token type")
+
+            admin_id = token_payload.get("sub")
+
+            if not admin_id:
+                raise HTTPException(status_code=401, detail="Invalid token payload")
+
+            admin = self.db.query(AdminTable).filter(AdminTable.admin_id == admin_id).first()
+            
+            if not admin:
+                raise HTTPException(status_code=404, detail="Admin not found")
+            
+            if not admin.is_active:
+                raise HTTPException(status_code=403, detail="Admin account is inactive")
+
+            token_device_uuid = token_payload.get("device_uuid")
+            if token_device_uuid and token_device_uuid != device_uuid:
+                raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
+
+            session_query = self.db.query(SessionTable).filter(
+                SessionTable.admin_id == admin_id,
+                SessionTable.device_uuid == (token_device_uuid or device_uuid),
+                SessionTable.is_login.is_(True),
+            )
+
+            token_session_id = token_payload.get("sid")
+            if token_session_id:
+                session_query = session_query.filter(SessionTable.session_id == token_session_id)
+            session = session_query.first()
+            if not session:
+                raise HTTPException(status_code=401, detail="Session not found or expired")
+
+            access_token = token_service.create_access_token(
+                account_id=admin.admin_id,
+                token_id=session.session_id,
+                session_id=session.session_id,
+            )
+            
+
+            response = JSONResponse(
+                content={
+                    "success": True,
+                    "message": "Token refreshed successfully",
+                    "data": {
+                        "access_token": access_token,
+                    }
+                }
+            )
+
+            response.set_cookie(
+                key="admin_access_token",
+                value=access_token,
+                httponly=False,
+                secure=False,
+                samesite="lax",
+                max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN,
+            )
+
+            return response
+
+        except HTTPException:
+            raise
+        
+        except Exception as e:
+            app_logger.exception("Admin token refresh failed")
+            raise HTTPException(status_code=500, detail="Internal server error")
+
+    def change_own_password(self, payload: AdminPasswordUpdateRequest) -> GlobalResponse:
+        try:
+            current_admin: AdminTable = getattr(self.request.state, "admin", None)
+            if not current_admin or payload.admin_id != current_admin.admin_id:
+                raise HTTPException(status_code=404, detail="Admin not found")
+            if not payload.current_password:
+                raise HTTPException(status_code=400, detail="Current password is required")
+            # Verify current password
+            if not Hashing.verify_password(payload.current_password, current_admin.password_hash):
+                raise HTTPException(status_code=401, detail="Current password is incorrect")
+            
+            # Update password
+            current_admin.password_hash = Hashing.create_hash(payload.new_password)
+            current_admin.updated_at = datetime.now(timezone.utc)
+            
+            # Invalidate all sessions except current
+            self.db.query(SessionTable).filter(
+                SessionTable.admin_id == current_admin.admin_id,
+                SessionTable.is_login.is_(True)
+            ).update({
+                "is_login": False,
+                "logout_at": datetime.now(timezone.utc)
+            })
+            
+            self.db.commit()
+            app_logger.info("Admin password changed: admin_id=%s", current_admin.admin_id)
+            
+            return GlobalResponse(
+                success=True,
+                message="Password changed successfully. Please login again.",
+                data={}
+            )
+            
+        except HTTPException:
+            raise
+        
+        except Exception as e:
+            app_logger.exception("Admin password change failed")
+            raise HTTPException(status_code=500, detail="Internal server error")
+
+    

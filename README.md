@@ -31,7 +31,7 @@ PocketPay Server is a FastAPI backend for a digital wallet and payment platform.
 - **Passlib bcrypt** for password hashing
 - **PyOTP** for TOTP-based two-factor authentication
 - **Firebase Admin SDK** for push-notification integration
-- **Jinja2 templates** and Bootstrap assets for the admin dashboard
+- **React + TypeScript + Vite** for the admin dashboard (FastAPI continues to serve the API)
 - **Cloudinary** for image uploads
 - **Docker** for containerized setup
 
@@ -196,6 +196,32 @@ The app will be available at `http://localhost:8000`.
    ```bash
    uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
+
+## Admin Frontend
+
+The admin interface lives in `admin-panel/` and uses the existing FastAPI admin APIs. The source is organized by responsibility so new management features can be added alongside authentication:
+
+```text
+admin-panel/src/
+|-- app/                  # Application entry and route composition
+|-- features/
+|   `-- auth/             # Admin login API, form, hook, page, and styles
+|-- shared/
+|   |-- api/              # Shared HTTP client and API errors
+|   |-- components/       # Reusable interface components
+|   `-- lib/              # Device identity and admin session helpers
+`-- styles/               # Global styles
+```
+
+To run the frontend during development, start the backend on port 8000, then run:
+
+```bash
+cd admin-panel
+npm install
+npm run dev
+```
+
+Open the Vite address printed in the terminal. For a production build served by FastAPI, run `npm run build` in `admin-panel/`; Docker builds the frontend automatically.
 
 ## API Documentation
 

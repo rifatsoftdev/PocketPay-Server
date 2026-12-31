@@ -1,108 +1,286 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Token Error - PocketPay</title>
-    <link rel="icon" type="image/x-icon" href="/static/image/logo.png">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f7fc" />
+    <title>Reset link unavailable · PocketPay</title>
+    <link rel="icon" type="image/x-icon" href="/static/image/logo.png" />
     <style>
+        :root {
+            color-scheme: light;
+            --ink: #13233f;
+            --muted: #66758d;
+            --blue: #1769e0;
+            --blue-dark: #0e50b6;
+            --blue-soft: #edf5ff;
+            --line: #dce4ef;
+            --page: #f4f7fc;
+            --amber: #a15c08;
+            --amber-soft: #fff7e9;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
+            min-width: 320px;
+            min-height: 100vh;
+            min-height: 100svh;
             margin: 0;
-            padding: 0;
-            font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, #f8fafc, #e0f2fe);
+            display: grid;
+            place-items: center;
+            padding: 28px 18px;
+            background:
+                radial-gradient(ellipse at 14% 8%, rgba(78, 145, 239, 0.12), transparent 34%),
+                radial-gradient(ellipse at 91% 90%, rgba(55, 105, 206, 0.1), transparent 32%),
+                var(--page);
+            color: var(--ink);
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .page-shell {
+            width: min(100%, 448px);
+        }
+
+        .brand {
             display: flex;
             justify-content: center;
             align-items: center;
-            min-height: 100vh;
+            gap: 10px;
+            margin-bottom: 22px;
+            color: #173c79;
+            font-size: 1.12rem;
+            font-weight: 750;
+            letter-spacing: -0.035em;
         }
 
-        .error-card {
-            background: #ffffff;
-            padding: 40px 30px;
-            border-radius: 16px;
-            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.1);
+        .brand-mark {
+            width: 34px;
+            height: 34px;
+            display: grid;
+            place-items: center;
+            border-radius: 11px;
+            background: linear-gradient(145deg, #2788f6, #1257c5);
+            box-shadow: 0 5px 12px rgba(23, 105, 224, 0.22);
+        }
+
+        .brand-mark svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .card {
+            padding: 40px 40px 30px;
+            border: 1px solid rgba(211, 222, 237, 0.8);
+            border-radius: 24px;
+            background: #fff;
+            box-shadow: 0 24px 70px rgba(31, 55, 94, 0.12), 0 3px 10px rgba(31, 55, 94, 0.04);
             text-align: center;
-            max-width: 450px;
-            width: 100%;
-            position: relative;
         }
 
-        .error-card h1 {
-            font-size: 3rem;
-            color: #ef4444;
-            /* Red for error */
-            margin-bottom: 10px;
+        .status-icon {
+            width: 62px;
+            height: 62px;
+            display: grid;
+            place-items: center;
+            margin: 0 auto 21px;
+            border: 1px solid #f3dfbd;
+            border-radius: 20px;
+            background: var(--amber-soft);
+            color: var(--amber);
         }
 
-        .error-card h3 {
-            font-size: 1.5rem;
-            color: #1f2937;
-            margin-bottom: 15px;
+        .status-icon svg {
+            width: 29px;
+            height: 29px;
         }
 
-        .error-card p {
-            color: #4b5563;
-            margin-bottom: 25px;
-            font-size: 1rem;
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            margin: 0 0 13px;
+            color: #98601b;
+            font-size: 0.71rem;
+            font-weight: 750;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
         }
 
-        .btn-home {
-            background: #4f46e5;
-            color: #fff;
-            padding: 12px 25px;
-            font-weight: 600;
-            border-radius: 10px;
-            border: none;
-            transition: all 0.3s ease;
-            text-decoration: none;
-            display: inline-block;
+        .eyebrow::before {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #d69431;
+            content: "";
         }
 
-        .btn-home:hover {
-            background: #4338ca;
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
-            color: #fff;
+        h1 {
+            margin: 0;
+            color: var(--ink);
+            font-size: clamp(1.65rem, 5vw, 1.95rem);
+            font-weight: 750;
+            letter-spacing: -0.055em;
+            line-height: 1.2;
         }
 
-        .footer {
+        .description {
+            max-width: 335px;
+            margin: 13px auto 0;
+            color: var(--muted);
+            font-size: 0.94rem;
+            line-height: 1.65;
+        }
+
+        .next-step {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-top: 27px;
+            padding: 15px 16px;
+            border: 1px solid #e3ebf5;
+            border-radius: 13px;
+            background: #f8fafd;
+            color: #586a83;
+            text-align: left;
+            font-size: 0.84rem;
+            line-height: 1.55;
+        }
+
+        .step-number {
+            width: 25px;
+            height: 25px;
+            flex: 0 0 auto;
+            display: grid;
+            place-items: center;
+            border-radius: 8px;
+            background: var(--blue-soft);
+            color: var(--blue-dark);
+            font-size: 0.77rem;
+            font-weight: 750;
+        }
+
+        .step-number svg {
+            width: 15px;
+            height: 15px;
+        }
+
+        .next-step strong {
+            display: block;
+            margin-bottom: 2px;
+            color: #263953;
+            font-size: 0.86rem;
+        }
+
+        .security-note {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            margin-top: 19px;
+            color: #7b8799;
+            text-align: left;
+            font-size: 0.77rem;
+            line-height: 1.5;
+        }
+
+        .security-note svg {
+            width: 16px;
+            height: 16px;
+            flex: 0 0 auto;
+            margin-top: 1px;
+            color: #6980a0;
+        }
+
+        .page-footer {
+            margin: 21px 0 0;
+            color: #8794a7;
             text-align: center;
-            font-size: 0.85rem;
-            color: #9ca3af;
-            margin-top: 30px;
+            font-size: 0.76rem;
         }
 
-        @media(max-width: 480px) {
-            .error-card {
-                padding: 30px 20px;
+        @media (max-width: 520px) {
+            body {
+                padding: 22px 14px;
             }
 
-            .error-card h1 {
-                font-size: 2.5rem;
+            .brand {
+                margin-bottom: 18px;
             }
 
-            .error-card h3 {
-                font-size: 1.25rem;
+            .card {
+                padding: 34px 22px 25px;
+                border-radius: 20px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
             }
         }
     </style>
 </head>
 
 <body>
+    <main class="page-shell">
+        <div class="brand" aria-label="PocketPay">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M5 7.5A2.5 2.5 0 0 1 7.5 5H19v14H7.5A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="white" stroke-width="1.8" stroke-linejoin="round" />
+                    <path d="M5.4 8H17M15.5 12h5v4h-5a2 2 0 1 1 0-4Z" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    <circle cx="16" cy="14" r=".8" fill="white" />
+                </svg>
+            </span>
+            <span>PocketPay</span>
+        </div>
 
-    <div class="error-card">
-        <h1>😢 Oops!</h1>
-        <h3>Token Expired / Invalid</h3>
-        <p>Unfortunately, your reset link has either expired or is invalid. Please request a new link to reset your
-            password securely.</p>
-        <!-- <a href="/forgot-password" class="btn-home">Request New Link</a> -->
-    </div>
+        <section class="card" aria-labelledby="page-title">
+            <div class="status-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7" />
+                    <path d="M12 7v5l3.2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="m16.7 17.2 1.2 1.2 2.1-2.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </div>
 
+            <p class="eyebrow">Reset link unavailable</p>
+            <h1 id="page-title">This link can’t be used</h1>
+            <p class="description">
+                This password reset link may have expired, already been used, or isn’t valid. For your security, each link works for a limited time.
+            </p>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+            <div class="next-step">
+                <span class="step-number" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none">
+                        <path d="M15.8 7.2A6.3 6.3 0 0 0 4.7 5.4L3.5 7M3.5 7V3.8M3.5 7h3.2M4.2 12.8a6.3 6.3 0 0 0 11.1 1.8l1.2-1.6m0 0v3.2m0-3.2h-3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </span>
+                <div>
+                    <strong>Request a fresh reset link</strong>
+                    Start a new password reset from the PocketPay app, then open the latest email link.
+                </div>
+            </div>
+
+            <div class="security-note">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M10 2.5 16 5v4.4c0 3.7-2.5 6.2-6 8.1-3.5-1.9-6-4.4-6-8.1V5l6-2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                    <path d="m7.5 9.8 1.6 1.6 3.5-3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>If you didn’t request a password reset, you can safely close this page.</span>
+            </div>
+        </section>
+
+        <p class="page-footer">Secure account access by PocketPay</p>
+    </main>
 </body>
 
 </html>

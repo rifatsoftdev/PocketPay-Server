@@ -117,6 +117,16 @@ class AccountTable(Base):
         cascade="all, delete-orphan"
     )
 
+    cards = relationship(
+        "CardTable",
+        back_populates="user_account"
+    )
+
+    bank_transactions = relationship(
+        "BankTransactionTable",
+        back_populates="user_account"
+    )
+
     # BackupTwoFactorTable relationship for one-to-many mapping between user and backup two-factor methods
     backup_two_factor_methods = relationship(
         "BackupTwoFactorTable",

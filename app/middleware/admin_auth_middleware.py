@@ -1,10 +1,9 @@
-# PocketPay-Server/app/middleware/admin_auth_middleware.py
-
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.db.database import SessionLocal
+from app.core.logger import app_logger
 from app.constants import AnsiColor, String, ENV
 from app.models import AdminTable
 from app.services.admin.admin_verification import AdminVerificationService
@@ -39,23 +38,7 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
 
             request.state.admin = admin
 
-            response = await call_next(request)
-            refreshed_access_token = getattr(
-                request.state,
-                "refreshed_admin_access_token",
-                None,
-            )
-            if refreshed_access_token:
-                response.set_cookie(
-                    key="admin_access_token",
-                    value=refreshed_access_token,
-                    httponly=False,
-                    secure=False,
-                    samesite="lax",
-                    max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN,
-                )
-
-            return response
+            return await call_next(request)
 
         except HTTPException as exc:
             if (
@@ -71,7 +54,7 @@ class AdminAuthMiddleware(BaseHTTPMiddleware):
             )
         
         except Exception as exc:
-            print(f"{AnsiColor.RED}INFO{AnsiColor.RESET}:     {exc}")
+            app_logger.exception(exc)
             return JSONResponse(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 content={"detail": String.SERVER_ERROR},

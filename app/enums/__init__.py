@@ -10,4 +10,4 @@ from app.enums.settings_enum import DeviceTheme
 from app.enums.transactions_enum import *
 from app.enums.two_factor_enum import TwoFactorType
 from app.enums.user_enum import Gender, UserType, KYCStatus
-from app.enums.wallet_enum import WalletMode, Note
+from app.enums.wallet_enum import *

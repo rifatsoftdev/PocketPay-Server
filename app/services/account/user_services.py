@@ -41,7 +41,8 @@ class UserServices:
             return value.isoformat()
         
         return str(value).split("T", 1)[0].split(" ", 1)[0]
-    
+
+    # Get User Profile
     def get_profile(self):
         try:
             user_agent: str = self.request.headers.get("User-Agent")
@@ -75,9 +76,12 @@ class UserServices:
                 data={
                     "profile": profile_data,
                     "settings": settings,
-                    "kyc_status": user_kyc.kyc_status if user_kyc else "undefined"
+                    "kyc_status": user_kyc.kyc_status if user_kyc else "undefined",
+                    "date_of_birth": user_kyc.date_of_birth if user_kyc else "undefined",
+                    "user_gender": user_kyc.user_gender if user_kyc else "undefined",
                 }
             )
+        
         except HTTPException:
             raise
 
@@ -86,52 +90,6 @@ class UserServices:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
-            )
-
-    def update_settings(self, payload: SettingsUserUpdateRequest) -> GlobalResponse:
-        try:
-            user: AccountTable = self.request.state.user
-            settings: SettingsTable = user.settings
-            
-            if settings is None:
-                settings = SettingsTable(account_id=user.account_id)
-                self.db.add(settings)
-
-            # Nulls are treated as omitted because every preference column is non-nullable.
-            changes = payload.model_dump(exclude_unset=True, exclude_none=True)
-            if not changes:
-                raise HTTPException(status_code=400, detail="At least one setting must be provided")
-
-            if "language" in changes:
-                language = changes["language"].strip()
-                if not language or len(language) > 10:
-                    raise HTTPException(status_code=422, detail="Language must be 1 to 10 characters")
-                changes["language"] = language
-
-            for field, value in changes.items():
-                setattr(settings, field, value)
-
-            self.db.commit()
-            # Re-query after commit so this also works when the user's settings
-            # relationship was empty and a new row was added in this request.
-            settings = self.db.query(SettingsTable).filter(
-                SettingsTable.account_id == user.account_id
-            ).one()
-            return GlobalResponse(
-                success=True,
-                message="Settings updated successfully",
-                data={"settings": SettingsUserResponse.model_validate(settings).model_dump(mode="json")},
-            )
-        except HTTPException:
-            self.db.rollback()
-            raise
-
-        except Exception as e:
-            self.db.rollback()
-            app_logger.exception("User settings update failed: %s", e)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR,
             )
 
     # Update User Profile
@@ -256,6 +214,71 @@ class UserServices:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=String.SERVER_ERROR
+            )
+    
+    def update_settings(
+        self,
+        payload: SettingsUserUpdateRequest
+    ) -> GlobalResponse:
+        try:
+            authenticated_user: AccountTable = getattr(self.request.state, "user", None)
+            if authenticated_user is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            # The auth middleware loads request.state.user with a different
+            # session. Re-load it here so this method mutates the same session
+            # that it commits.
+            user = self.db.query(AccountTable).filter(
+                AccountTable.account_id == authenticated_user.account_id
+            ).one_or_none()
+
+            if user is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            settings: SettingsTable = user.settings
+            if settings is None:
+                settings = SettingsTable(account_id=user.account_id)
+                self.db.add(settings)
+
+            # Nulls are treated as omitted because every preference column is non-nullable.
+            changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+            if not changes:
+                raise HTTPException(status_code=400, detail="At least one setting must be provided")
+
+            if "language" in changes:
+                language = changes["language"].strip()
+                if not language or len(language) > 10:
+                    raise HTTPException(status_code=422, detail="Language must be 1 to 10 characters")
+                changes["language"] = language
+
+            for field, value in changes.items():
+                setattr(settings, field, value)
+
+            self.db.commit()
+            # Re-query after commit so this also works when the user's settings
+            # relationship was empty and a new row was added in this request.
+            settings = self.db.query(SettingsTable).filter(
+                SettingsTable.account_id == user.account_id
+            ).one()
+
+            return GlobalResponse(
+                success=True,
+                message="Settings updated successfully",
+                data={
+                    "settings": SettingsUserResponse.model_validate(settings).model_dump(mode="json")
+                },
+            )
+        
+        except HTTPException:
+            self.db.rollback()
+            raise
+
+        except Exception as e:
+            self.db.rollback()
+            app_logger.exception("User settings update failed: %s", e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=String.SERVER_ERROR,
             )
 
     def kyc_submit(

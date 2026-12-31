@@ -1,5 +1,5 @@
 from datetime import datetime, timezone, timedelta
-from fastapi import BackgroundTasks, HTTPException, Request, status
+from fastapi import BackgroundTasks, HTTPException, Request, UploadFile, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_, func, desc
@@ -9,6 +9,7 @@ from app.enums import NotificationType
 from app.models import DeletedUserTable, NotificationTable, SessionTable, SettingsTable, AdminTable, UserProfileTable
 from app.schema import GlobalResponse, CancelDeleteAccountRequest
 from app.utils import Helpers, Generators, Hashing
+from app.utils.cloudinary_storage import CloudinaryStorage
 
 from app.models.admin_table import AdminTable, AdminRole, ROLE_PERMISSIONS, AdminPermissions
 
@@ -34,192 +35,6 @@ class AdminManagementServices():
         self.request = request
     
     
-    def admin_login(
-        self,
-        payload: AdminLoginRequest
-    ) -> GlobalResponse:
-        try:
-            authorization: str = self.request.headers.get("Authorization")
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-            email_address: str = str(payload.email_address).strip().lower()
-            admin_password = payload.admin_password
-
-            # Request info
-            ip = self.request.client.host
-
-            # Find admin
-            admin: AdminTable = self.db.query(AdminTable).filter(
-                func.lower(AdminTable.email_address) == email_address
-            ).first()
-
-            if not admin:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Admin not found"
-                )
-
-            if not admin.is_active:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN, 
-                    detail="Admin account is inactive"
-                )
-            
-            # Verify password
-            if not Hashing.verify_password(admin_password, admin.password_hash):
-                raise HTTPException(status_code=401, detail="Invalid password")
-
-            # Get permissions based on role
-            permissions = ROLE_PERMISSIONS.get(AdminRole(admin.role), [])
-
-            session_id = Generators.generate_id("session")
-            now = datetime.now(timezone.utc)
-
-            # Current SQLite schema keeps one admin session row per admin_id.
-            # Reuse it on repeated login instead of inserting a duplicate admin_id.
-            session: SessionTable = self.db.query(SessionTable).filter(
-                SessionTable.admin_id == admin.admin_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.device_name == device_name,
-                SessionTable.device_type == device_type,
-                SessionTable.platform == platform,
-            ).first()
-            
-            if session:
-                session.session_id = session_id
-                session.device_uuid = device_uuid
-                session.last_ip_address = ip
-                session.is_login = True
-                session.login_at = now
-                session.logout_at = None
-            else:
-                session = SessionTable(
-                    session_id=session_id,
-                    admin_id=admin.admin_id,
-                    device_uuid=device_uuid,
-                    device_name=device_name,
-                    device_type=device_type,
-                    platform=platform,
-                    last_ip_address=ip,
-                    otp_verified=True,
-                    is_login=True,
-                )
-                self.db.add(session)
-
-            self.db.commit()
-            self.db.refresh(session)
-
-            # Generate tokens
-            tokenService = TokenService()
-
-            access_token = tokenService.create_access_token(
-                account_id=admin.admin_id,
-                token_id=session.session_id,
-                session_id=session.session_id,
-            )
-        
-            refresh_token = tokenService.create_refresh_token(
-                token_id=session.session_id,
-                account_id=admin.admin_id,
-                session_id=session.session_id,
-                device_uuid=device_uuid
-            )
-                        
-            # Update last login
-            admin.last_login_at = datetime.now(timezone.utc)
-            admin.last_ip_address = ip
-            self.db.commit()
-            app_logger.info("Admin login succeeded: admin_id=%s", admin.admin_id)
-            
-            response = JSONResponse(
-                content={
-                    "success": True,
-                    "message": "Login successful",
-                    "data": {
-                        "admin_id": admin.admin_id,
-                        "access_token": access_token,
-                        "refresh_token": refresh_token
-                    }
-                }
-            )
-
-            response.set_cookie(
-                key="admin_access_token",
-                value=access_token,
-                httponly=False,
-                secure=False,
-                samesite="lax",
-                max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN
-            )
-            response.set_cookie(
-                key="admin_refresh_token",
-                value=refresh_token,
-                httponly=False,
-                secure=False,
-                samesite="lax",
-                max_age=60*60*24 * ENV.JWT_REFRESH_EXPIRE_DAY
-            )
-
-            return response
-
-        except HTTPException:
-            raise
-        
-        except Exception as e:
-            app_logger.exception("Admin login failed")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=String.SERVER_ERROR
-            )
-
-    def admin_logout(
-        self
-    ) -> GlobalResponse:
-        try:
-            authorization: str = self.request.headers.get("Authorization")
-            user_agent: str = self.request.headers.get("User-Agent")
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-            admin: AdminTable = self.request.state.admin
-
-
-            session: SessionTable = self.db.query(SessionTable).filter(
-                SessionTable.admin_id == admin.admin_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.device_name == device_name,
-                SessionTable.device_type == device_type,
-                SessionTable.platform == platform,
-            ).first()
-
-            if session:
-                session.logout_at = datetime.now(timezone.utc)
-                session.is_login = False
-                self.db.commit()
-            app_logger.info("Admin logout completed: admin_id=%s", admin.admin_id)
-
-            # 2️⃣ Response + cookie clear
-            response = JSONResponse({
-                "success": True,
-                "message": "Logged out successfully"
-            })
-
-            response.delete_cookie("admin_access_token")
-            response.delete_cookie("admin_refresh_token")
-
-            return response
-        
-        except HTTPException:
-            raise
-        
-        except Exception as e:
-            app_logger.exception("Admin logout failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
-            
     def get_admin_profile(
         self
     ) -> GlobalResponse:
@@ -256,126 +71,21 @@ class AdminManagementServices():
             app_logger.exception("Admin profile retrieval failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
-    def refresh_admin_token(
-        self,
-        payload: AdminRefreshTokenRequest
-    ) -> GlobalResponse:
-        try:
-            device_uuid: str = self.request.headers.get("X-Device-UUID")
-            device_name: str = self.request.headers.get("X-Device-Name")
-            device_type: str = self.request.headers.get("X-Device-Type")
-            platform: str = self.request.headers.get("X-Platform")
-            refresh_token = payload.refresh_token
-
-            if not refresh_token:
-                raise HTTPException(status_code=400, detail="Refresh token is required")
-            if not all((device_uuid, device_name, device_type, platform)):
-                raise HTTPException(status_code=401, detail="Device headers are required")
-
-            token_service = TokenService()
-            token_payload = token_service.decode_token(refresh_token)
-            if not token_payload:
-                raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
-
-            if token_payload.get("type") != "refresh":
-                raise HTTPException(status_code=401, detail="Invalid token type")
-
-            admin_id = token_payload.get("sub")
-            if not admin_id:
-                raise HTTPException(status_code=401, detail="Invalid token payload")
-
-            admin = self.db.query(AdminTable).filter(AdminTable.admin_id == admin_id).first()
-            if not admin:
-                raise HTTPException(status_code=404, detail="Admin not found")
-            if not admin.is_active:
-                raise HTTPException(status_code=403, detail="Admin account is inactive")
-
-            session_query = self.db.query(SessionTable).filter(
-                SessionTable.admin_id == admin_id,
-                SessionTable.device_uuid == device_uuid,
-                SessionTable.device_name == device_name,
-                SessionTable.device_type == device_type,
-                SessionTable.platform == platform,
-                SessionTable.is_login.is_(True),
-            )
-            token_session_id = token_payload.get("sid")
-            if token_session_id:
-                session_query = session_query.filter(SessionTable.session_id == token_session_id)
-            session = session_query.first()
-            if not session:
-                raise HTTPException(status_code=401, detail="Session not found or expired")
-
-            token_device_uuid = token_payload.get("device_uuid")
-            if token_device_uuid and token_device_uuid != device_uuid:
-                raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
-
-            access_token = token_service.create_access_token(
-                account_id=admin.admin_id,
-                token_id=session.session_id,
-                session_id=session.session_id,
-            )
-            new_refresh_token = token_service.create_refresh_token(
-                token_id=session.session_id,
-                account_id=admin.admin_id,
-                session_id=session.session_id,
-                device_uuid=session.device_uuid,
-            )
-
-            response = JSONResponse(
-                content={
-                    "success": True,
-                    "message": "Token refreshed successfully",
-                    "data": {
-                        "access_token": access_token,
-                        "refresh_token": new_refresh_token
-                    }
-                }
-            )
-
-            response.set_cookie(
-                key="admin_access_token",
-                value=access_token,
-                httponly=False,
-                secure=False,
-                samesite="lax",
-                max_age=60 * ENV.JWT_ACCESS_EXPIRE_MIN,
-            )
-            response.set_cookie(
-                key="admin_refresh_token",
-                value=new_refresh_token,
-                httponly=False,
-                secure=False,
-                samesite="lax",
-                max_age=60 * 60 * 24 * ENV.JWT_REFRESH_EXPIRE_DAY,
-            )
-
-            return response
-
-        except HTTPException:
-            raise
-        
-        except Exception as e:
-            app_logger.exception("Admin token refresh failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
-
     def update_own_profile(
         self,
         payload: AdminSelfUpdateRequest,
     ) -> GlobalResponse:
         try:
-            admin_id: str = self.verify_authorization(self.authorization)
-            current_admin = self.db.query(AdminTable).filter(
-                AdminTable.admin_id == admin_id
-            ).first()
+            current_admin: AdminTable = getattr(self.request.state, "admin", None)
 
             if not current_admin:
                 raise HTTPException(status_code=404, detail="Admin not found")
             
-            if payload.email and payload.email != current_admin.email:
-                existing_admin = self.db.query(AdminTable).filter(AdminTable.email == payload.email).first()
+            if payload.email and payload.email != current_admin.email_address:
+                existing_admin = self.db.query(AdminTable).filter(AdminTable.email_address == payload.email).first()
                 if existing_admin:
                     raise HTTPException(status_code=409, detail="Admin with this email already exists")
-                current_admin.email = payload.email
+                current_admin.email_address = payload.email
 
             if payload.full_name is not None:
                 current_admin.full_name = payload.full_name
@@ -392,7 +102,7 @@ class AdminManagementServices():
                 message="Profile updated successfully",
                 data={
                     "admin_id": current_admin.admin_id,
-                    "email": current_admin.email,
+                    "email": current_admin.email_address,
                     "full_name": current_admin.full_name,
                     "profile_image_url": current_admin.profile_image_url,
                     "role": current_admin.role,
@@ -408,6 +118,48 @@ class AdminManagementServices():
         except Exception as e:
             app_logger.exception("Admin profile update failed")
             raise HTTPException(status_code=500, detail="Internal server error")
+
+    def upload_own_profile_image(self, profile_picture: UploadFile) -> GlobalResponse:
+        admin: AdminTable = getattr(self.request.state, "admin", None)
+        if not admin:
+            raise HTTPException(status_code=401, detail="Admin authentication is required")
+        allowed_types = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+        if profile_picture.content_type not in allowed_types:
+            raise HTTPException(status_code=400, detail="Only JPG, PNG, and WEBP images are allowed")
+
+        profile_picture.file.seek(0, 2)
+        size = profile_picture.file.tell()
+        profile_picture.file.seek(0)
+        if size > 5 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Image size must be under 5 MB")
+        if size == 0:
+            raise HTTPException(status_code=400, detail="Please select an image to upload")
+
+        try:
+            upload_result = CloudinaryStorage(self.db).upload_file(
+                file_path=profile_picture.file,
+                public_id=f"admins/{admin.admin_id}/profile_picture",
+                file_type="image",
+            )
+            image_url = (upload_result or {}).get("secure_url") or (upload_result or {}).get("url")
+            if not image_url:
+                raise HTTPException(status_code=502, detail="Image upload failed")
+
+            admin.profile_image_url = image_url
+            self.db.commit()
+            self.db.refresh(admin)
+            return GlobalResponse(
+                success=True,
+                message="Profile photo updated successfully",
+                data={"profile_image_url": image_url},
+            )
+        except HTTPException:
+            self.db.rollback()
+            raise
+        except Exception:
+            self.db.rollback()
+            app_logger.exception("Admin profile image upload failed: admin_id=%s", admin.admin_id)
+            raise HTTPException(status_code=500, detail="Could not upload profile image")
 
     def create_admin(self, payload: AdminCreateRequest) -> GlobalResponse:
         try:
@@ -668,41 +420,6 @@ class AdminManagementServices():
         
         except Exception as e:
             app_logger.exception("Admin deactivation failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
-
-    def change_own_password(self, payload: AdminPasswordUpdateRequest) -> GlobalResponse:
-        try:
-            # Verify current password
-            if not Hashing.verify_password(payload.current_password, current_admin.password_hash):
-                raise HTTPException(status_code=401, detail="Current password is incorrect")
-            
-            # Update password
-            current_admin.password_hash = Hashing.create_hash(payload.new_password)
-            current_admin.updated_at = datetime.now(timezone.utc)
-            
-            # Invalidate all sessions except current
-            self.db.query(AdminSessionTable).filter(
-                AdminSessionTable.admin_id == current_admin.admin_id,
-                AdminSessionTable.is_login == True
-            ).update({
-                "is_login": False,
-                "logout_at": datetime.now(timezone.utc)
-            })
-            
-            self.db.commit()
-            app_logger.info("Admin password changed: admin_id=%s", current_admin.admin_id)
-            
-            return GlobalResponse(
-                success=True,
-                message="Password changed successfully. Please login again.",
-                data={}
-            )
-            
-        except HTTPException:
-            raise
-        
-        except Exception as e:
-            app_logger.exception("Admin password change failed")
             raise HTTPException(status_code=500, detail="Internal server error")
 
     def get_user_details(self, user_id: str) -> GlobalResponse:

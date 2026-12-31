@@ -1,11 +1,19 @@
 from fastapi import HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
-import uuid
 
 from app.core.logger import app_logger
 from app.core.redis import redis_manager
+from app.core.otp.exceptions import (
+    OTPBlocked,
+    OTPError,
+    OTPExpired,
+    OTPInvalid,
+    OTPLocked,
+    OTPResendCooldown,
+)
+from app.core.otp.manager import OTPManager
 
-from app.constants import AnsiColor, ENV, String
+from app.constants import String
 from app.enums import NotificationType
 from app.utils import Generators, Hashing, Validator, Helpers
 from app.models import AccountTable, CountryTable
@@ -15,6 +23,7 @@ from app.services.wallet.wallet_service import WalletService
 from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.auth_settings import require_registration_enabled
+
 
 
 class RegistrationService(WalletService, UserRepository):
@@ -27,7 +36,34 @@ class RegistrationService(WalletService, UserRepository):
         self.db = db
         self.background_tasks = background_tasks
         self.request = request
-    
+        self.otp_manager = OTPManager(expiry=300)
+
+    @staticmethod
+    def _otp_http_exception(exc: OTPError, channel: str | None = None) -> HTTPException:
+        if isinstance(exc, OTPExpired):
+            detail = f"{channel.title()} OTP has expired. Please request a new one." if channel else "OTP has expired."
+            return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+        
+        if isinstance(exc, OTPInvalid):
+            detail = f"Invalid {channel} OTP. Please check the OTP and try again." if channel else "Invalid OTP."
+            return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+        
+        if isinstance(exc, OTPLocked):
+            retry_after = exc.retry_after
+        
+        elif isinstance(exc, OTPBlocked):
+            retry_after = exc.retry_after
+        
+        elif isinstance(exc, OTPResendCooldown):
+            retry_after = exc.retry_after
+        
+        else:
+            return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP request failed")
+        
+        return HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Please wait {retry_after} seconds before trying again",
+        )
     
     async def register(
         self,
@@ -42,7 +78,6 @@ class RegistrationService(WalletService, UserRepository):
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
             platform: str = self.request.headers.get("X-Platform")
-
 
             if (payload.referral_account):
                 referral: AccountTable = self.check_user_already_exists(
@@ -108,17 +143,17 @@ class RegistrationService(WalletService, UserRepository):
 
             # Generate and store separate OTPs for email and phone verification.
             make_phone_otp = Generators.generate_otp()
-            await redis_manager.set(
-                key=f"registration:{registration_id}:phone",
-                value=make_phone_otp,
-                expire=300
+            await self.otp_manager.store_otp(
+                account_id=registration_id,
+                purpose="registration:phone",
+                code=make_phone_otp,
             )
             
             make_email_otp = Generators.generate_otp()
-            await redis_manager.set(
-                key=f"registration:{registration_id}:email",
-                value=make_email_otp,
-                expire=300
+            await self.otp_manager.store_otp(
+                account_id=registration_id,
+                purpose="registration:email",
+                code=make_email_otp,
             )
 
             NotificationServices(self.db, self.background_tasks).send_notification(
@@ -133,10 +168,21 @@ class RegistrationService(WalletService, UserRepository):
                     send_email=True,
                 )
             )
-            app_logger.info("Registration verification codes issued: registration_id=%s", registration_id)
 
-            # TODO: Add an SMS provider and send `make_phone_otp` to
-            # `payload.country_code + payload.phone_number`.
+            # NotificationServices(self.db, self.background_tasks).send_notification(
+            #     NotificationData(
+            #         phone_number=f"{payload.country_code}{payload.phone_number}",
+            #         notification_event=NotificationEvent.VERIFICATION_OTP,
+            #         template_context={
+            #             "name": payload.full_name,
+            #             "otp": make_phone_otp,
+            #             "expires_in": 5,
+            #         },
+            #         send_sms=True,
+            #     )
+            # )
+            
+            app_logger.info("Registration verification codes issued: registration_id=%s", registration_id)
 
             return GlobalResponse(
                 success=True,
@@ -147,12 +193,22 @@ class RegistrationService(WalletService, UserRepository):
                     "phone": payload.country_code+payload.phone_number
                 },
                 next_step={
-                    "api": "auth/register-verification",
-                    "methode": "POST",
-                    "payload": {
-                        "registration_id": "str",
-                        "phone_otp": "str",
-                        "email_otp": "str"
+                    "verification": {
+                        "api": "auth/register-verification",
+                        "methode": "POST",
+                        "payload": {
+                            "registration_id": "str",
+                            "phone_otp": "str",
+                            "email_otp": "str"
+                        }
+                    },
+                    "resend-otp": {
+                        "api": "auth/register/resend-otp",
+                        "methode": "POST",
+                        "payload": {
+                            "registration_id": "str",
+                            "channel": "str"
+                        }
                     }
                 }
             )
@@ -160,6 +216,10 @@ class RegistrationService(WalletService, UserRepository):
         except HTTPException:
             self.db.rollback()
             raise
+
+        except OTPError as exc:
+            self.db.rollback()
+            raise self._otp_http_exception(exc) from exc
 
         except Exception as e:
             self.db.rollback()
@@ -172,8 +232,9 @@ class RegistrationService(WalletService, UserRepository):
     async def resend_otp(self, payload: RegistrationOTPResendRequest) -> GlobalResponse:
         try:
             require_registration_enabled(self.db)
-            method = payload.method.lower()
-            if method not in {"email", "sms"}:
+            channel: str = payload.channel.lower()
+
+            if channel not in {"email", "sms"}:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Method must be email or sms"
@@ -188,7 +249,7 @@ class RegistrationService(WalletService, UserRepository):
                     detail="Registration data not found or expired. Please register again.",
                 )
 
-            if method == "sms":
+            if channel == "sms":
                 # The project has no SMS delivery provider configured yet.
                 raise HTTPException(
                     status_code=status.HTTP_501_NOT_IMPLEMENTED,
@@ -202,10 +263,10 @@ class RegistrationService(WalletService, UserRepository):
                 )
 
             otp: str = Generators.generate_otp()
-            await redis_manager.set(
-                key=f"registration:{payload.registration_id}:email",
-                value=otp,
-                expire=300,
+            await self.otp_manager.store_otp(
+                account_id=payload.registration_id,
+                purpose="registration:email",
+                code=otp,
             )
             NotificationServices(self.db, self.background_tasks).send_notification(
                 NotificationData(
@@ -224,11 +285,17 @@ class RegistrationService(WalletService, UserRepository):
             return GlobalResponse(
                 success=True,
                 message="A new verification code has been sent to your email.",
-                data={"method": method, "email": registration_data["email_address"]},
+                data={
+                    "channel": channel, 
+                    "email": registration_data["email_address"]
+                },
             )
         
         except HTTPException:
             raise
+
+        except OTPError as exc:
+            raise self._otp_http_exception(exc, channel="email") from exc
         
         except Exception as e:
             self.db.rollback()
@@ -254,8 +321,6 @@ class RegistrationService(WalletService, UserRepository):
             redis_key = f"registration:{payload.registration_id}"
 
             registration_data = await redis_manager.get(redis_key)
-            registration_email_otp = await redis_manager.get(f"registration:{payload.registration_id}:email")
-            registration_phone_otp = await redis_manager.get(f"registration:{payload.registration_id}:phone")
 
             if not registration_data:
                 raise HTTPException(
@@ -263,21 +328,29 @@ class RegistrationService(WalletService, UserRepository):
                     detail="Registration data not found or expired. Please register again."
                 )
 
-            if registration_email_otp != payload.email_otp:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid email OTP. Please check the OTP and try again."
+            try:
+                await self.otp_manager.verify(
+                    account_id=payload.registration_id,
+                    purpose="registration:email",
+                    code=payload.email_otp,
+                    consume=False,
                 )
+            except OTPError as exc:
+                raise self._otp_http_exception(exc, channel="email") from exc
 
-            if registration_phone_otp != payload.phone_otp:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid phone OTP. Please check the OTP and try again."
+            try:
+                await self.otp_manager.verify(
+                    account_id=payload.registration_id,
+                    purpose="registration:phone",
+                    code=payload.phone_otp,
+                    consume=False,
                 )
+            except OTPError as exc:
+                raise self._otp_http_exception(exc, channel="phone") from exc
 
             await redis_manager.delete(redis_key)
-            await redis_manager.delete(f"registration:{payload.registration_id}:email")
-            await redis_manager.delete(f"registration:{payload.registration_id}:phone")
+            await self.otp_manager.delete_otp(payload.registration_id, "registration:email")
+            await self.otp_manager.delete_otp(payload.registration_id, "registration:phone")
             
             created_user: AccountTable = self.create_new_user(
                 full_name=registration_data.get("full_name"),
@@ -344,6 +417,10 @@ class RegistrationService(WalletService, UserRepository):
         except HTTPException:
             self.db.rollback()
             raise
+
+        except OTPError as exc:
+            self.db.rollback()
+            raise self._otp_http_exception(exc) from exc
 
         except Exception as e:
             self.db.rollback()

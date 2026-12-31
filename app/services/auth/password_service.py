@@ -8,7 +8,7 @@ from app.core.logger import app_logger
 from app.constants import String
 from app.enums import NotificationType
 from app.schema import ForgetPasswordRequest, GlobalResponse, ResetPasswordRequest, ChangePasswordRequest
-from app.models import AccountTable, ResetPasswordTable
+from app.models import AccountTable, ResetPasswordTable, SessionTable
 
 from app.services.auth.token_service import TokenService
 from app.utils import Hashing, Generators
@@ -37,7 +37,6 @@ class PasswordService(UserRepository):
     def forget_password(self, payload: ForgetPasswordRequest):
         try:
             require_password_reset_enabled(self.db)
-            user_agent: str = self.request.headers.get("User-Agent")
             device_uuid: str = self.request.headers.get("X-Device-UUID")
             device_name: str = self.request.headers.get("X-Device-Name")
             device_type: str = self.request.headers.get("X-Device-Type")
@@ -46,15 +45,6 @@ class PasswordService(UserRepository):
 
             if not email_address:
                 raise HTTPException(status_code=400, detail="Email address is required")
-            
-            # Request info
-            ip: str = self.request.client.host
-            user_agent: str = self.request.headers.get("user-agent")
-            auth: str = self.request.headers.get("authorization"),
-            path: str = self.request.url.path,
-            query: dict = dict(self.request.query_params),
-            cookies: dict = self.request.cookies
-
 
             # find user
             user: AccountTable = self.check_user_already_exists(
@@ -98,7 +88,7 @@ class PasswordService(UserRepository):
                 self.db.add(rst_password)
                 self.db.flush()
             
-            # send email
+            # Send the reset link by email. Keep the reset token out of push data.
             NotificationServices(
                 db=self.db,
                 background_tasks=self.background_tasks,
@@ -108,30 +98,23 @@ class PasswordService(UserRepository):
                     email_address=user.email_address,
                     notification_event=NotificationEvent.PASSWORD_RESET,
                     template_context={
-                        "name": user.user_profile.full_name,
+                        "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
                         "reset_url": f"{str(self.request.base_url).rstrip('/')}/auth/forget-password/{otp_token}",
                     },
                     send_email=True,
                 )
             )
-            
-            # user Notification
-            notificationServices = NotificationServices(
-                db=self.db,
-                background_tasks=self.background_tasks
-            )
 
-            notificationServices.send_notification(
-                notification_data=NotificationData(
-                    user_id=user.account_id,
-                    template="auth.password.reset.request",
-                    context={
-                        "ip": ip,
-                    },
-                    noty_type=NotificationType.ALERT,
-                    push=True,
-                    sms=False,
-                    email=False
+            NotificationServices(
+                db=self.db,
+                background_tasks=self.background_tasks,
+            ).send_notification(
+                NotificationData(
+                    account_id=user.account_id,
+                    title="Password reset requested",
+                    body="A password reset was requested for your PocketPay account. Check your email to continue. If this was not you, secure your account.",
+                    notification_type=NotificationType.ALERT,
+                    send_push=True,
                 )
             )
 
@@ -255,20 +238,28 @@ class PasswordService(UserRepository):
             # update password
             user.password_hash = Hashing.create_hash(new_password)
 
+            # Revoke every active user session after a password reset.
+            active_sessions = self.db.query(SessionTable).filter(
+                SessionTable.account_id == user.account_id,
+                SessionTable.is_login.is_(True),
+            ).all()
+            logout_at = datetime.now(timezone.utc)
+            for session in active_sessions:
+                session.is_login = False
+                session.fcm_token = None
+                session.logout_at = logout_at
+
             # user Notification
             notificationServices = NotificationServices(
                 db=self.db,
                 background_tasks=self.background_tasks
             )
 
-            NotificationServices(
-                db=self.db,
-                background_tasks=self.background_tasks,
-            ).send_notification(
+            notificationServices.send_notification(
                 NotificationData(
                     account_id=user.account_id,
                     email_address=user.email_address,
-                    notification_event=NotificationEvent.Pass,
+                    notification_event=NotificationEvent.PASSWORD_CHANGE,
                     template_context={
                         "name": user.user_profile.full_name if user.user_profile else "PocketPay user",
                         "ip": ip,
@@ -286,7 +277,7 @@ class PasswordService(UserRepository):
 
             return GlobalResponse(
                 success=True,
-                message="Password reset successful",
+                message="Password reset successful. Please sign in again on your devices.",
                 data={}
             )
 

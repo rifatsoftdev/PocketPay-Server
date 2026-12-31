@@ -66,3 +66,5 @@ alembic.ini
 
 # Firebase Credentials
 credentials/
+# Built React admin assets
+/static/admin/

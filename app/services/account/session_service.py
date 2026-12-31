@@ -5,34 +5,25 @@ from typing import List
 from app.core.logger import app_logger
 
 from app.constants import String
-from app.models import DeletedUserTable, SessionTable, SettingsTable, BackupTwoFactorTable, AccountTable, CountryTable
-from app.schema import (
-    GlobalResponse, CancelDeleteAccountRequest, DeleteAccountRequest, LoginRequest,
-    FCMTokenRequest, AccessTokenRequest, SessionUserResponse, ChangeEmailRequest,
-    ChangePhoneRequest
-)
+from app.models import SessionTable, AccountTable
+from app.schema import GlobalResponse, SessionUserResponse
 from app.utils import Hashing, Generators, TimezoneHelpers, Validator
 
-from app.services.auth.otp_service import OTPService
 from app.services.auth.user_repository import UserRepository
 from app.services.auth.token_service import TokenService
-from app.services.notification.notification_services import NotificationServices, NotificationData, NotificationEvent
 
 
-class SessionServices(OTPService, UserRepository):
+
+class SessionServices(UserRepository):
     def __init__(
         self,
         db: Session,
         background_tasks: BackgroundTasks,
         request: Request,
     ):
-        OTPService.__init__(
-            self,
-            db=db,
-            background_tasks=background_tasks,
-            request=request,
-        )
         UserRepository.__init__(self, db)
+        self.background_tasks = background_tasks
+        self.request = request
 
     def all_session(self) -> GlobalResponse:
         try:
@@ -136,23 +127,4 @@ class SessionServices(OTPService, UserRepository):
             app_logger.exception("Failed to revoke other user sessions")
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
 
-    def logout_all_session(self) -> GlobalResponse:
-        try:
-            user: AccountTable = self.request.state.user
-            sessions = self.db.query(SessionTable).filter(
-                SessionTable.account_id == user.account_id,
-                SessionTable.is_login.is_(True),
-            ).all()
-            self._revoke_sessions(sessions)
-            self.db.commit()
-            app_logger.info("All user sessions revoked: account_id=%s count=%s", user.account_id, len(sessions))
-            return GlobalResponse(success=True, message="All sessions logged out successfully", data={})
-        
-        except HTTPException:
-            raise
 
-        except Exception:
-            self.db.rollback()
-            app_logger.exception("Failed to revoke all user sessions")
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=String.SERVER_ERROR)
-    

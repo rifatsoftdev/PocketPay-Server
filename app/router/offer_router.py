@@ -2,14 +2,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.db.database import get_db
-from app.schema import GlobalResponse, OfferCreateRequest, OfferUpdateRequest
+from app.schema import OfferCreateRequest, OfferUpdateRequest
 from app.services import OfferServices
 
 
 offer_router = APIRouter()
+offer_router_admin = APIRouter()
 
 
 
+# ==============================================================================
+# Offer Management User API
 # ==============================================================================
 
 @offer_router.get("/offers")
@@ -27,10 +30,6 @@ async def get_offers(
 
     return offerServices.list_offers(include_expired=include_expired)
 
-
-
-
-# ==============================================================================
 
 @offer_router.get("/offers/{offer_id}")
 async def get_offer(
@@ -50,9 +49,12 @@ async def get_offer(
 
 
 
+
+# ==============================================================================
+# Offer Management Admin API
 # ==============================================================================
 
-@offer_router.post("/add-offer")
+@offer_router_admin.post("/add-offer")
 async def add_offer(
     payload: OfferCreateRequest,
     background_tasks: BackgroundTasks,
@@ -68,11 +70,7 @@ async def add_offer(
     return offerServices.create_offer(payload=payload)
 
 
-
-
-# ==============================================================================
-
-@offer_router.put("/edit-offer")
+@offer_router_admin.put("/edit-offer")
 async def edit_offer(
     payload: OfferUpdateRequest,
     background_tasks: BackgroundTasks,
@@ -88,11 +86,7 @@ async def edit_offer(
     return offerServices.update_offer(payload=payload)
 
 
-
-
-# ==============================================================================
-
-@offer_router.delete("/delete-offer/{offer_id}")
+@offer_router_admin.delete("/delete-offer/{offer_id}")
 async def delete_offer(
     offer_id: int,
     background_tasks: BackgroundTasks,

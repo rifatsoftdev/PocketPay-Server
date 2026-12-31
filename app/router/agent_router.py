@@ -10,6 +10,7 @@ from app.schema import (
 from app.services.account.agentprofile_service import AgentProfileService
 
 
+
 agent_router = APIRouter()
 
 
@@ -25,7 +26,12 @@ def create_agent_profile(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    return AgentProfileService(db=db, request=request).create_profile(payload)
+    return AgentProfileService(
+        db=db, 
+        request=request
+    ).create_profile(payload)
+
+
 
 
 # ==============================================================================
@@ -35,7 +41,12 @@ def get_agent_profile(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    return AgentProfileService(db=db, request=request).get_profile()
+    return AgentProfileService(
+        db=db, 
+        request=request
+    ).get_profile()
+
+
 
 
 # ==============================================================================
@@ -46,7 +57,12 @@ def update_agent_profile(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    return AgentProfileService(db=db, request=request).update_profile(payload)
+    return AgentProfileService(
+        db=db, 
+        request=request
+    ).update_profile(payload)
+
+
 
 
 # ==============================================================================

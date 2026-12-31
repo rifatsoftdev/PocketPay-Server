@@ -11,7 +11,6 @@ from app.utils import Hashing, TimezoneHelpers
 from app.models import SessionTable, AdminTable
 from app.models.admin_table import AdminRole, ROLE_PERMISSIONS
 
-
 from app.services.auth.token_service import TokenService
 
 
@@ -164,27 +163,35 @@ class AdminVerificationService():
         admin_password: str = None
     ) -> AdminTable:
         try:
-            if self.request is None or self.db is None:
-                raise HTTPException(status_code=500, detail=String.SERVER_ERROR)
-
             device_uuid = self.request.headers.get("X-Device-UUID")
             device_name = self.request.headers.get("X-Device-Name")
             device_type = self.request.headers.get("X-Device-Type")
             platform = self.request.headers.get("X-Platform")
             has_device_headers = all((device_uuid, device_name, device_type, platform))
+
             is_html_navigation = (
                 self.request.method == "GET"
                 and "text/html" in self.request.headers.get("Accept", "")
             )
+
             if not has_device_headers and not is_html_navigation:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="X-Device-UUID, X-Device-Name, X-Device-Type and X-Platform headers are required",
                 )
 
-            access_token = self.request.cookies.get("admin_access_token")
+            authorization = self.request.headers.get("Authorization", "")
+
+            bearer_token = (
+                authorization[7:].strip()
+                if authorization.lower().startswith("bearer ")
+                else None
+            )
+
+            access_token = bearer_token or self.request.cookies.get("admin_access_token")
             refresh_token = self.request.cookies.get("admin_refresh_token")
             token_service = TokenService()
+            
             payload = token_service.decode_token(
                 access_token,
                 audience="pocketpay-api",
@@ -205,8 +212,10 @@ class AdminVerificationService():
                 raise HTTPException(status_code=401, detail=String.INVALID_TOKEN)
 
             admin = self.db.query(AdminTable).filter(AdminTable.admin_id == admin_id).first()
+            
             if not admin:
                 raise HTTPException(status_code=404, detail=String.ADMIN_NOT_FOUND)
+            
             if not admin.is_active:
                 raise HTTPException(status_code=403, detail="Admin account is inactive")
 
@@ -214,22 +223,19 @@ class AdminVerificationService():
                 SessionTable.admin_id == admin.admin_id,
                 SessionTable.is_login.is_(True),
             )
+
             token_session_id = payload.get("sid")
             token_device_uuid = payload.get("device_uuid")
+
             if token_session_id:
                 session_query = session_query.filter(SessionTable.session_id == token_session_id)
-            if has_device_headers:
+            if device_uuid:
+                session_query = session_query.filter(SessionTable.device_uuid == device_uuid)
+            elif token_device_uuid:
                 session_query = session_query.filter(
-                    SessionTable.device_uuid == device_uuid,
-                    SessionTable.device_name == device_name,
-                    SessionTable.device_type == device_type,
-                    SessionTable.platform == platform,
+                    SessionTable.device_uuid == token_device_uuid
                 )
             else:
-                if token_device_uuid:
-                    session_query = session_query.filter(
-                        SessionTable.device_uuid == token_device_uuid
-                    )
                 session_query = session_query.order_by(SessionTable.login_at.desc())
 
             session = session_query.first()
@@ -255,10 +261,15 @@ class AdminVerificationService():
             admin.role_permissions = self._get_role_permissions(admin)
             admin.token_payload = payload
             app_logger.debug("Admin authorization succeeded: admin_id=%s", admin.admin_id)
+            
             return admin
 
         except HTTPException as exc:
-            app_logger.warning("Admin authorization rejected: status=%s", exc.status_code)
+            app_logger.warning(
+                "Admin authorization rejected: status=%s detail=%s",
+                exc.status_code,
+                exc.detail,
+            )
             raise
         except Exception as exc:
             app_logger.exception("Unexpected admin authorization failure")

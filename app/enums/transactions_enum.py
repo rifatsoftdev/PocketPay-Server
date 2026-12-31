@@ -1,5 +1,3 @@
-# PocketPay-Server/app/enums/transactions_enum.py
-
 from enum import Enum as PyEnum
 
 
@@ -80,3 +78,22 @@ class BillCategory(str, PyEnum):
     OTHER = "other"
 
 
+class BankTransactionType(str, PyEnum):
+    DEPOSIT = "deposit"
+    WITHDRAW = "withdraw"
+    TRANSFER = "transfer"
+    REFUND = "refund"
+    REVERSAL = "reversal"
+    SERVICE_FEE = "service_fee"
+
+
+class CardTransactionType(str, PyEnum):
+    PURCHASE = "purchase"
+    REFUND = "refund"
+    REVERSAL = "reversal"
+    CASH_WITHDRAWAL = "cash_withdrawal"
+    CARD_ISSUANCE_FEE = "card_issuance_fee"
+    YEARLY_FEE = "yearly_fee"
+    TRANSACTION_FEE = "transaction_fee"
+    TOP_UP = "top_up"
+    BALANCE_TRANSFER = "balance_transfer"

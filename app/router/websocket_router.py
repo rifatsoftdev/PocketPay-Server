@@ -9,6 +9,7 @@ from app.websocket.dependencies import (
 from app.websocket.events import WebSocketEvent
 
 
+
 websocket_router = APIRouter()
 
 
@@ -61,6 +62,10 @@ async def websocket_connection(
         )
 
 
+
+
+# ==============================================================================
+
 @websocket_router.websocket("/user")
 async def user_websocket(
     websocket: WebSocket,
@@ -79,6 +84,10 @@ async def user_websocket(
         await websocket.close(code=1008)
 
 
+
+
+# ==============================================================================
+
 @websocket_router.websocket("/admin")
 async def admin_websocket(
     websocket: WebSocket,
@@ -91,3 +100,9 @@ async def admin_websocket(
 
     except Exception:
         await websocket.close(code=1008)
+
+
+
+
+# ==============================================================================
+# ==============================================================================
